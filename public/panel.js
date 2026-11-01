@@ -1,0 +1,682 @@
+// The DSA815-TG front panel as an SVG, laid out from Figure 1-5 of the DSA800
+// User's Guide. Tests drive it to show which keys a person would press, what
+// the screen would show, and what is plugged into the connectors.
+
+const NS = 'http://www.w3.org/2000/svg';
+
+const SOFT_Y = [180, 227, 274, 321, 368, 415, 462];
+
+// id, centre x, centre y, width, height, label, style
+const KEYS = [
+  ['preset', 75, 248, 40, 70, 'Preset', 'green', -90],
+  ['print', 75, 322, 40, 50, '⎙', 'light', 0],
+  ['help', 75, 392, 40, 60, 'Help', 'light', -90],
+  ['softBack', 858, 128, 52, 34, '↩', 'soft'],
+  ...SOFT_Y.map((y, i) => [`soft${i + 1}`, 858, y, 52, 36, '', 'soft']),
+  ['softMore', 858, 515, 52, 34, '▼', 'soft'],
+  ['freq', 928, 128, 54, 40, 'FREQ', 'dark'],
+  ['span', 928, 180, 54, 40, 'SPAN', 'dark'],
+  ['ampt', 928, 229, 54, 40, 'AMPT', 'dark'],
+  ['bwdet', 1000, 105, 52, 36, 'BW/\nDet', 'light'],
+  ['sweep', 1060, 105, 52, 36, 'Sweep/\nTrig', 'light'],
+  ['trace', 1000, 150, 52, 36, 'Trace/\nP/F', 'light'],
+  ['tg', 1060, 150, 52, 36, 'TG', 'blue'],
+  ['marker', 1137, 105, 52, 36, 'Marker', 'light'],
+  ['markerTo', 1197, 105, 52, 36, 'Marker\n→', 'light'],
+  ['markerFctn', 1137, 150, 52, 36, 'Marker\nFctn', 'light'],
+  ['peak', 1197, 150, 52, 36, 'Peak', 'light'],
+  ['auto', 1268, 105, 48, 36, 'Auto', 'blue'],
+  ['userKey', 1268, 150, 48, 36, 'User\nKey', 'light'],
+  ['meas', 1000, 207, 52, 32, 'Meas', 'blue'],
+  ['measSetup', 1063, 207, 52, 32, 'Meas\nSetup', 'light'],
+  ['demod', 1127, 207, 52, 32, 'Demod', 'light'],
+  ['system', 1000, 258, 52, 32, 'System', 'light'],
+  ['printSetup', 1063, 258, 52, 32, 'Print\nSetup', 'light'],
+  ['storage', 1127, 258, 52, 32, 'Storage', 'light'],
+  ['esc', 1125, 377, 46, 36, 'Esc', 'grey'],
+  ['backspace', 1125, 422, 46, 36, 'Back', 'grey'],
+  ['enter', 1125, 467, 46, 36, 'Enter', 'grey'],
+  ['down', 1205, 410, 54, 30, '▼', 'dark'],
+  ['up', 1285, 410, 54, 30, '▲', 'dark'],
+  ['power', 190, 622, 66, 40, '⏻', 'power'],
+];
+
+const KEYPAD = [
+  ['1', 'A/a'], ['2', 'abc'], ['3', 'def'],
+  ['4', 'ghi'], ['5', 'jkl'], ['6', 'mno'],
+  ['7', 'pqrs'], ['8', 'tuv'], ['9', 'wxyz'],
+  ['.', '#'], ['0', '␣'], ['+/-', 'CH/EN'],
+];
+const KEYPAD_ID = { '.': 'kDot', '+/-': 'kSign' };
+KEYPAD.forEach(([d, sub], i) => {
+  KEYS.push([KEYPAD_ID[d] ?? `k${d}`, [940, 997, 1053][i % 3], [355, 397, 437, 478][Math.floor(i / 3)], 44, 30, d, 'pad', 0, sub]);
+});
+
+/** Plain-language names for the key log. */
+export const KEY_NAMES = {
+  softBack: 'Menu Return', softMore: 'Menu ▼', kDot: '.', kSign: '+/-',
+  bwdet: 'BW/Det', sweep: 'Sweep/Trig', trace: 'Trace/P/F', tg: 'TG',
+  marker: 'Marker', markerTo: 'Marker→', markerFctn: 'Marker Fctn', peak: 'Peak',
+  meas: 'Meas', measSetup: 'Meas Setup', freq: 'FREQ', span: 'SPAN', ampt: 'AMPT',
+  backspace: 'Back', enter: 'Enter', esc: 'Esc', knob: 'Knob', up: '▲', down: '▼',
+};
+for (let i = 1; i <= 7; i++) KEY_NAMES[`soft${i}`] = `Softkey ${i}`;
+for (let i = 0; i <= 9; i++) KEY_NAMES[`k${i}`] = String(i);
+
+// LCD geometry (inside the screen rect 125,123 → 790,535)
+const G = { x0: 142, x1: 672, y0: 160, y1: 500 };
+const MENU_X = 686;
+
+function el(tag, attrs = {}, parent) {
+  const node = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  parent?.appendChild(node);
+  return node;
+}
+
+function text(parent, x, y, str, attrs = {}) {
+  const lines = String(str).split('\n');
+  const t = el('text', { x, y, 'text-anchor': 'middle', ...attrs }, parent);
+  const lh = Number(attrs['data-lh'] ?? 11);
+  lines.forEach((line, i) => {
+    const span = el('tspan', { x, dy: i === 0 ? -((lines.length - 1) * lh) / 2 : lh }, t);
+    span.textContent = line;
+  });
+  return t;
+}
+
+const fmtMHz = (hz) => (hz >= 1e9 ? `${(hz / 1e9).toFixed(4)} GHz` : `${(hz / 1e6).toFixed(2)} MHz`);
+
+export function createPanel(host) {
+  const svg = el('svg', {
+    viewBox: '0 0 1420 860',
+    class: 'panel-svg',
+    role: 'img',
+    'aria-label': 'Rigol DSA815-TG front panel',
+  });
+  host.appendChild(svg);
+
+  const defs = el('defs', {}, svg);
+  defs.innerHTML = `
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4f5f7"/><stop offset="1" stop-color="#dfe1e5"/>
+    </linearGradient>
+    <radialGradient id="knob" cx="0.4" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9ccd2"/>
+    </radialGradient>
+    <radialGradient id="ring" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.55" stop-color="#e7c46b"/><stop offset="1" stop-color="#a7822a"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>`;
+
+  // chassis
+  el('rect', { x: 12, y: 18, width: 1396, height: 672, rx: 42, fill: 'url(#body)', stroke: '#6b6f76', 'stroke-width': 3 }, svg);
+  el('rect', { x: 28, y: 32, width: 1364, height: 644, rx: 32, fill: 'none', stroke: '#9a9ea6', 'stroke-width': 1.5 }, svg);
+  el('path', { d: 'M1175 225 L1330 225 Q1345 225 1345 240 L1345 440 L1260 520 L1260 560 L1225 560 L1225 520 L1160 455 L1160 240 Q1160 225 1175 225 Z', fill: '#cfdcea' }, svg);
+  el('path', { d: 'M650 580 L1395 580 L1395 676 L620 676 Z', fill: '#cfdcea' }, svg);
+  el('path', { d: 'M110 160 L110 450 L50 400 L50 205 Z', fill: '#d4d7dc', stroke: '#9a9ea6' }, svg);
+  el('path', { d: 'M130 588 L420 588 L460 655 L130 655 Z', fill: '#d4d7dc', stroke: '#9a9ea6' }, svg);
+
+  // branding
+  el('rect', { x: 150, y: 52, width: 92, height: 26, fill: '#f2b200', rx: 2 }, svg);
+  text(svg, 196, 70, 'RIGOL', { 'font-size': 20, 'font-weight': 800, fill: '#7a1010', 'font-family': 'Georgia, serif' });
+  text(svg, 284, 70, 'DSA815-TG', { 'font-size': 18, 'font-weight': 700, fill: '#222' });
+  text(svg, 470, 70, 'Spectrum Analyzer   9 kHz – 1.5 GHz', { 'font-size': 14, fill: '#333' });
+  text(svg, 700, 640, 'Spectrum Analyzer', { 'font-size': 13, fill: '#777' });
+
+  // group frames
+  const frame = (x, y, w, h, label, lx, ly) => {
+    el('rect', { x, y, width: w, height: h, rx: 8, fill: 'none', stroke: '#8d929a', 'stroke-width': 3 }, svg);
+    if (label) text(svg, lx, ly, label, { 'font-size': 13, 'font-weight': 700, fill: '#7f8ea3' });
+  };
+  frame(968, 80, 124, 94, 'Control', 1062, 76);
+  frame(1106, 80, 124, 94, 'Marker', 1135, 76);
+  frame(1238, 80, 60, 94);
+  frame(968, 186, 254, 42, 'Measure', 1190, 198);
+  frame(968, 236, 192, 42, 'Utility', 1002, 294);
+  frame(900, 104, 58, 150);
+  frame(906, 332, 260, 168, 'Edit', 995, 324);
+
+  // screen
+  el('rect', { x: 100, y: 88, width: 722, height: 472, rx: 14, fill: '#2b2e33', stroke: '#6b6f76', 'stroke-width': 2 }, svg);
+  const lcd = el('g', { class: 'lcd' }, svg);
+  el('rect', { x: 125, y: 123, width: 665, height: 412, fill: '#07090c' }, lcd);
+
+  // graticule
+  for (let i = 0; i <= 10; i++) {
+    const x = G.x0 + ((G.x1 - G.x0) * i) / 10;
+    el('line', { x1: x, x2: x, y1: G.y0, y2: G.y1, stroke: '#26303b', 'stroke-width': 1 }, lcd);
+  }
+  for (let i = 0; i <= 10; i++) {
+    const y = G.y0 + ((G.y1 - G.y0) * i) / 10;
+    el('line', { x1: G.x0, x2: G.x1, y1: y, y2: y, stroke: '#26303b', 'stroke-width': 1 }, lcd);
+  }
+  const bandLayer = el('g', {}, lcd);
+  const refLine = el('line', { x1: G.x0, x2: G.x1, y1: G.y0, y2: G.y0, visibility: 'hidden', stroke: '#3fa7ff', 'stroke-dasharray': '4 4', 'stroke-width': 1 }, lcd);
+  const tracePath = el('polyline', { fill: 'none', stroke: '#f5d90a', 'stroke-width': 1.6, points: '' }, lcd);
+  const markerLayer = el('g', {}, lcd);
+
+  const status = {
+    top: el('text', { x: G.x0, y: 146, fill: '#c9d4e0', 'font-size': 12, 'font-family': 'ui-monospace, Menlo, Consolas, monospace' }, lcd),
+    bottom: el('text', { x: G.x0, y: 522, fill: '#c9d4e0', 'font-size': 12, 'font-family': 'ui-monospace, Menlo, Consolas, monospace' }, lcd),
+    bottomR: el('text', { x: G.x1, y: 522, fill: '#c9d4e0', 'font-size': 12, 'text-anchor': 'end', 'font-family': 'ui-monospace, Menlo, Consolas, monospace' }, lcd),
+    tg: el('text', { x: G.x1, y: 146, fill: '#3fe08c', 'font-size': 12, 'text-anchor': 'end', 'font-weight': 700, 'font-family': 'ui-monospace, Menlo, Consolas, monospace' }, lcd),
+  };
+  status.top.textContent = 'Ref 0.00 dBm   10 dB/div';
+  status.bottom.textContent = 'Start 0 Hz';
+  status.bottomR.textContent = 'Stop 1.5000 GHz';
+
+  // softkey menu column on the right edge of the screen
+  const menu = el('g', { class: 'lcd-menu' }, lcd);
+  const menuTitle = el('g', {}, menu);
+  el('rect', { x: MENU_X, y: 126, width: 100, height: 28, fill: '#1d4f91' }, menuTitle);
+  const menuTitleText = text(menuTitle, MENU_X + 50, 145, '', { 'font-size': 13, 'font-weight': 700, fill: '#fff' });
+  const menuItems = SOFT_Y.map((y) => {
+    const g = el('g', {}, menu);
+    const box = el('rect', { x: MENU_X, y: y - 21, width: 100, height: 42, fill: '#16202c', stroke: '#33475e' }, g);
+    const label = el('text', { x: MENU_X + 50, y: y - 4, 'text-anchor': 'middle', 'font-size': 11.5, fill: '#e8eef5' }, g);
+    const value = el('text', { x: MENU_X + 50, y: y + 12, 'text-anchor': 'middle', 'font-size': 11, fill: '#f5d90a' }, g);
+    return { g, box, label, value };
+  });
+
+  // numeric entry box
+  const entry = el('g', { visibility: 'hidden' }, lcd);
+  el('rect', { x: G.x0 + 6, y: G.y0 + 6, width: 210, height: 50, fill: '#0f2340', stroke: '#3fa7ff' }, entry);
+  const entryLabel = el('text', { x: G.x0 + 16, y: G.y0 + 25, fill: '#9fc6ff', 'font-size': 12 }, entry);
+  const entryValue = el('text', { x: G.x0 + 16, y: G.y0 + 46, fill: '#fff', 'font-size': 17, 'font-family': 'ui-monospace, Menlo, Consolas, monospace' }, entry);
+
+  // keys
+  const keyNodes = {};
+  const STYLE = {
+    light: ['#f7f8fa', '#3b3f45', '#222'],
+    blue: ['#cfe0f5', '#3b3f45', '#1b2b44'],
+    dark: ['#3a3e45', '#1d1f23', '#fff'],
+    grey: ['#6c7078', '#2c2f34', '#fff'],
+    green: ['#79b84a', '#3d6b21', '#13300a'],
+    soft: ['#a9adb4', '#4a4e55', '#222'],
+    pad: ['#f7f8fa', '#3b3f45', '#111'],
+    power: ['#5a5d63', '#2a2c30', '#f08a24'],
+  };
+  for (const [id, x, y, w, h, label, style, rot = 0, sub] of KEYS) {
+    const [fill, stroke, ink] = STYLE[style];
+    const g = el('g', { class: 'key', 'data-key': id, transform: `translate(${x} ${y})` }, svg);
+    const inner = el('g', { class: 'key-inner' }, g);
+    el('rect', { class: 'key-halo', x: -w / 2 - 7, y: -h / 2 - 7, width: w + 14, height: h + 14, rx: 12 }, inner);
+    el('rect', { class: 'key-cap', x: -w / 2, y: -h / 2, width: w, height: h, rx: 8, fill, stroke, 'stroke-width': 2.5 }, inner);
+    if (label) {
+      const t = text(inner, sub ? -6 : 0, sub ? 4 : 4, label, {
+        'font-size': label.length > 6 || label.includes('\n') ? 10.5 : style === 'pad' ? 15 : 13,
+        'font-weight': 700,
+        fill: ink,
+        'data-lh': 11,
+        ...(rot ? { transform: `rotate(${rot})` } : {}),
+      });
+      t.classList.add('key-label');
+    }
+    if (sub) text(inner, 9, 11, sub, { 'font-size': 8, fill: ink });
+    keyNodes[id] = g;
+  }
+
+  // knob
+  const knob = el('g', { class: 'key', 'data-key': 'knob', transform: 'translate(1255 300)' }, svg);
+  el('circle', { class: 'key-halo', r: 74 }, knob);
+  el('circle', { r: 64, fill: '#9aa0a8' }, knob);
+  const knobDial = el('g', { class: 'knob-dial' }, knob);
+  el('circle', { r: 58, fill: 'url(#knob)', stroke: '#6b6f76', 'stroke-width': 2 }, knobDial);
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    el('circle', { cx: Math.cos(a) * 50, cy: Math.sin(a) * 50, r: 4, fill: '#8a9099' }, knobDial);
+  }
+  el('circle', { cx: 0, cy: -36, r: 5, fill: '#4a4e55' }, knobDial);
+  keyNodes.knob = knob;
+  let knobAngle = 0;
+
+  // ports
+  const port = (id, x, y, l1, l2) => {
+    const g = el('g', { class: 'port', 'data-port': id, transform: `translate(${x} ${y})` }, svg);
+    el('circle', { class: 'port-pulse', r: 46 }, g);
+    el('circle', { r: 32, fill: '#c8ccd2', stroke: '#555', 'stroke-width': 2.5 }, g);
+    el('circle', { r: 22, fill: '#eef0f2', stroke: '#777', 'stroke-width': 2 }, g);
+    el('circle', { r: 9, fill: '#555' }, g);
+    text(g, 0, -56, l1, { 'font-size': 12, 'font-weight': 700, fill: '#222' });
+    text(g, 0, -42, l2, { 'font-size': 10, fill: '#333' });
+    return g;
+  };
+  const ports = {
+    gen: port('gen', 918, 600, 'GEN OUTPUT 50Ω', 'MAX 50V DC'),
+    rf: port('rf', 1240, 600, 'RF INPUT 50Ω', 'MAX +20dBm / 50V DC'),
+  };
+  el('rect', { x: 245, y: 603, width: 60, height: 24, rx: 3, fill: '#fff', stroke: '#444', 'stroke-width': 2 }, svg);
+  el('circle', { cx: 390, cy: 615, r: 17, fill: '#fff', stroke: '#444', 'stroke-width': 2 }, svg);
+  el('circle', { cx: 390, cy: 615, r: 7, fill: '#444' }, svg);
+
+  // cables (drawn on top so they read as plugged in)
+  const cables = el('g', { class: 'cables' }, svg);
+  const jumper = el('g', { visibility: 'hidden' }, cables);
+  el('path', { d: 'M918 600 L918 690 C918 760 1240 760 1240 690 L1240 600', fill: 'none', stroke: '#1a1a1a', 'stroke-width': 13, 'stroke-linecap': 'round' }, jumper);
+  el('path', { d: 'M918 600 L918 690 C918 760 1240 760 1240 690 L1240 600', fill: 'none', stroke: '#4a4a4a', 'stroke-width': 4, 'stroke-linecap': 'round' }, jumper);
+  text(jumper, 1079, 774, 'Short BNC jumper (thru)', { 'font-size': 15, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+  const dut = el('g', { visibility: 'hidden' }, cables);
+  const dutPath = 'M918 600 L918 700 C918 790 760 800 700 780 C600 745 640 690 720 715 C800 740 760 820 640 830 C520 840 470 760 560 740 C700 710 1000 845 1180 820 C1250 810 1240 760 1240 700 L1240 600';
+  el('path', { d: dutPath, fill: 'none', stroke: '#0e0e0e', 'stroke-width': 17, 'stroke-linecap': 'round' }, dut);
+  el('path', { d: dutPath, fill: 'none', stroke: '#3c3c3c', 'stroke-width': 5, 'stroke-linecap': 'round' }, dut);
+  text(dut, 1010, 812, 'Cable under test', { 'font-size': 15, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+  // the thru hookups use an N-to-BNC adaptor on each port, with BNC plugs below them
+  const nToBnc = (g, x) => {
+    el('rect', { x: x - 19, y: 584, width: 38, height: 20, rx: 3, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 2 }, g); // N coupling nut
+    for (let i = x - 13; i <= x + 13; i += 6.5) el('line', { x1: i, x2: i, y1: 587, y2: 601, stroke: '#8a9099', 'stroke-width': 1 }, g);
+    el('rect', { x: x - 11, y: 603, width: 22, height: 15, rx: 2, fill: '#d5d9de', stroke: '#444', 'stroke-width': 1.5 }, g); // BNC socket
+  };
+  const plug = (g, x, y = 616) => {
+    el('rect', { x: x - 14, y, width: 28, height: 30, rx: 4, fill: '#b9bec5', stroke: '#444', 'stroke-width': 2 }, g);
+    el('line', { x1: x - 14, x2: x + 14, y1: y + 9, y2: y + 9, stroke: '#7d838b', 'stroke-width': 1.5 }, g); // bayonet collar
+  };
+  [jumper, dut].forEach((g) => { nToBnc(g, 918); nToBnc(g, 1240); plug(g, 918); plug(g, 1240); });
+
+  // the jumper with a fixed attenuator (BNC male–female barrel) inserted at RF INPUT
+  const atten = el('g', { visibility: 'hidden' }, cables);
+  const attPath = 'M918 600 L918 700 C918 770 1240 770 1240 700 L1240 600';
+  el('path', { d: attPath, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 13, 'stroke-linecap': 'round' }, atten);
+  el('path', { d: attPath, fill: 'none', stroke: '#4a4a4a', 'stroke-width': 4, 'stroke-linecap': 'round' }, atten);
+  nToBnc(atten, 918);
+  nToBnc(atten, 1240);
+  plug(atten, 918);
+  // the attenuator's male end in the RF INPUT adaptor, the jumper's plug on its female end
+  el('rect', { x: 1222, y: 616, width: 36, height: 74, rx: 6, fill: '#c9ced5', stroke: '#3b3f45', 'stroke-width': 2 }, atten);
+  el('rect', { x: 1218, y: 642, width: 44, height: 20, rx: 3, fill: '#2f6db5', stroke: '#1d3f6b', 'stroke-width': 1.5 }, atten);
+  text(atten, 1240, 656, 'dB', { 'font-size': 11, 'font-weight': 800, fill: '#fff' });
+  el('rect', { x: 1228, y: 688, width: 24, height: 22, rx: 3, fill: '#b9bec5', stroke: '#444', 'stroke-width': 1.5 }, atten);
+  text(atten, 1079, 782, 'Jumper + attenuator at RF INPUT', { 'font-size': 15, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+
+  // VB1032 VSWR bridge, hung from both connectors on N-N adaptors (VB1032 User's Guide)
+  const bridge = el('g', { visibility: 'hidden' }, cables);
+  [918, 1240].forEach((x) => {
+    el('rect', { x: x - 13, y: 590, width: 26, height: 62, rx: 3, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 2 }, bridge);
+    el('rect', { x: x - 17, y: 618, width: 34, height: 10, fill: '#a9aeb5', stroke: '#444', 'stroke-width': 1.5 }, bridge);
+  });
+  // 115 × 62 mm in real life; IN and OUT sit over the analyzer's connectors
+  el('rect', { x: 872, y: 650, width: 414, height: 224, rx: 12, fill: '#e9ebee', stroke: '#3b3f45', 'stroke-width': 2.5 }, bridge);
+  text(bridge, 918, 682, 'IN', { 'font-size': 16, 'font-weight': 700, fill: '#222' });
+  text(bridge, 918, 700, '(DSA TG)', { 'font-size': 11, fill: '#444' });
+  text(bridge, 1240, 682, 'OUT', { 'font-size': 16, 'font-weight': 700, fill: '#222' });
+  text(bridge, 1240, 700, '(DSA RF)', { 'font-size': 11, fill: '#444' });
+  el('rect', { x: 986, y: 728, width: 80, height: 28, fill: '#f2b200' }, bridge);
+  text(bridge, 1026, 748, 'RIGOL', { 'font-size': 17, 'font-weight': 800, fill: '#7a1010', 'font-family': 'Georgia, serif' });
+  text(bridge, 1118, 749, 'VB1032', { 'font-size': 19, 'font-weight': 700, fill: '#222' });
+  text(bridge, 1079, 780, 'VSWR Bridge', { 'font-size': 14, 'font-weight': 600, fill: '#333' });
+  text(bridge, 1079, 798, '1 MHz – 3200 MHz', { 'font-size': 11.5, fill: '#444' });
+  el('path', { d: 'M918 712 L918 842 L1048 842 M1110 842 L1240 842 L1240 714', fill: 'none', stroke: '#333', 'stroke-width': 2 }, bridge);
+  el('path', { d: 'M1232 728 L1240 714 L1248 728', fill: 'none', stroke: '#333', 'stroke-width': 2 }, bridge);
+  text(bridge, 1079, 847, 'DUT', { 'font-size': 14, 'font-weight': 700, fill: '#222' });
+  const dutPort = el('g', { class: 'port', 'data-port': 'dut', transform: 'translate(1079 886)' }, bridge);
+  el('circle', { class: 'port-pulse', r: 30 }, dutPort);
+  el('rect', { x: -14, y: -12, width: 28, height: 28, rx: 3, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 2 }, dutPort);
+  el('circle', { cx: 0, cy: 16, r: 5, fill: '#555' }, dutPort);
+  ports.dut = dutPort;
+
+  // what hangs off the DUT port (drawn for a port at y 752, moved down to the real one)
+  const DUT_DROP = 134;
+  const load = el('g', { visibility: 'hidden', transform: `translate(0 ${DUT_DROP})` }, cables);
+  el('rect', { x: 1066, y: 768, width: 26, height: 40, rx: 4, fill: '#d9b44a', stroke: '#6b5310', 'stroke-width': 2 }, load);
+  el('rect', { x: 1070, y: 806, width: 18, height: 12, rx: 3, fill: '#b48e2a', stroke: '#6b5310', 'stroke-width': 1.5 }, load);
+  text(load, 1146, 796, '50 Ω load', { 'font-size': 14, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+
+  // a fixed attenuator on the DUT port (via an N-to-BNC adaptor), terminated in 50 Ω
+  const attLoad = el('g', { visibility: 'hidden', transform: `translate(0 ${DUT_DROP})` }, cables);
+  el('rect', { x: 1068, y: 766, width: 22, height: 16, rx: 3, fill: '#b9bec5', stroke: '#444', 'stroke-width': 1.5 }, attLoad);
+  el('rect', { x: 1061, y: 780, width: 36, height: 54, rx: 6, fill: '#c9ced5', stroke: '#3b3f45', 'stroke-width': 2 }, attLoad);
+  el('rect', { x: 1057, y: 798, width: 44, height: 18, rx: 3, fill: '#2f6db5', stroke: '#1d3f6b', 'stroke-width': 1.5 }, attLoad);
+  text(attLoad, 1079, 811, 'dB', { 'font-size': 11, 'font-weight': 800, fill: '#fff' });
+  el('rect', { x: 1066, y: 832, width: 26, height: 26, rx: 4, fill: '#d9b44a', stroke: '#6b5310', 'stroke-width': 2 }, attLoad);
+  el('rect', { x: 1070, y: 856, width: 18, height: 8, rx: 3, fill: '#b48e2a', stroke: '#6b5310', 'stroke-width': 1.5 }, attLoad);
+  text(attLoad, 1150, 812, 'Attenuator', { 'font-size': 14, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+  text(attLoad, 1150, 848, '50 Ω load', { 'font-size': 14, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+
+  const terminator = (g, x, y) => {
+    el('rect', { x: x - 26, y: y - 12, width: 30, height: 24, rx: 4, fill: '#d9b44a', stroke: '#6b5310', 'stroke-width': 2 }, g);
+    el('rect', { x: x - 34, y: y - 8, width: 10, height: 16, rx: 2, fill: '#b48e2a', stroke: '#6b5310', 'stroke-width': 1.5 }, g);
+  };
+  const cableLoad = el('g', { visibility: 'hidden', transform: `translate(0 ${DUT_DROP})` }, cables);
+  const clPath = 'M1079 768 L1079 800 C1079 845 980 845 900 820 C800 790 760 760 680 790 C620 812 600 835 560 830';
+  el('path', { d: clPath, fill: 'none', stroke: '#0e0e0e', 'stroke-width': 15, 'stroke-linecap': 'round' }, cableLoad);
+  el('path', { d: clPath, fill: 'none', stroke: '#3c3c3c', 'stroke-width': 4, 'stroke-linecap': 'round' }, cableLoad);
+  terminator(cableLoad, 556, 830);
+  text(cableLoad, 760, 846, 'Cable under test → 50 Ω load', { 'font-size': 14, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+
+  // a directional antenna stands in free space on a mic stand, fed from the DUT port by a
+  // short 50 Ω cable that runs along the floor and up the stand
+  const STAND_X = 560;
+  const STAND_TOP = 930;
+  const FLOOR = 1068;
+  const micStand = (g) => {
+    const x = STAND_X;
+    [[-72, 0], [72, 0], [-30, 4]].forEach(([dx, dy]) =>
+      el('line', { x1: x, y1: FLOOR - 34, x2: x + dx, y2: FLOOR + dy, stroke: '#6b7078', 'stroke-width': 6, 'stroke-linecap': 'round' }, g)
+    );
+    el('rect', { x: x - 5, y: STAND_TOP, width: 10, height: FLOOR - 34 - STAND_TOP, rx: 3, fill: '#7d838b', stroke: '#3b3f45', 'stroke-width': 1.5 }, g);
+    el('rect', { x: x - 9, y: FLOOR - 100, width: 18, height: 14, rx: 3, fill: '#4a4e55', stroke: '#9aa0a8', 'stroke-width': 1 }, g); // height clutch
+    el('rect', { x: x - 8, y: FLOOR - 40, width: 16, height: 10, rx: 2, fill: '#4a4e55', stroke: '#9aa0a8', 'stroke-width': 1 }, g);
+  };
+  const feed = (g, d) => {
+    el('path', { d, fill: 'none', stroke: '#0e0e0e', 'stroke-width': 9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+    el('path', { d, fill: 'none', stroke: '#5a5a5a', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+  };
+
+  // a generic passive directional antenna: a flat paddle about 273 × 274 mm,
+  // feed line along its axis to a BNC at the wide end, 5/8" mount below.
+  // Drawn at 26 units per inch, then scaled onto the stand by its mount.
+  const antenna = el('g', { visibility: 'hidden' }, cables);
+  micStand(antenna);
+  const paddle = el('g', { transform: `translate(${STAND_X} ${STAND_TOP}) scale(0.6923) translate(-531.5 -860)` }, antenna);
+  el('rect', { x: 511.6, y: 815, width: 39.9, height: 45, rx: 4, fill: '#9aa0a8', stroke: '#3b3f45', 'stroke-width': 2 }, paddle);
+  el('ellipse', { cx: 531.5, cy: 815, rx: 19.9, ry: 5, fill: '#b9bec5', stroke: '#3b3f45', 'stroke-width': 1.5 }, paddle);
+  el('path', {
+    d: 'M330.0 677.6 L330.5 673.8 L332.2 670.4 L334.7 667.6 L337.9 665.6 L532.9 582.3 L536.0 581.4 L539.2 581.3 L542.3 582.0 L545.2 583.4 L547.6 585.5 L549.5 588.2 L600.5 684.5 L602.9 689.4 L604.9 694.4 L606.6 699.6 L607.9 704.8 L608.8 710.2 L609.4 715.6 L609.6 721.0 L609.4 726.4 L608.8 731.8 L607.9 737.2 L606.6 742.4 L604.9 747.6 L602.9 752.6 L600.5 757.5 L549.5 853.8 L547.6 856.5 L545.2 858.6 L542.3 860.0 L539.2 860.7 L536.0 860.6 L532.9 859.7 L337.9 776.4 L334.7 774.4 L332.2 771.6 L330.5 768.2 L330.0 764.4 Z',
+    fill: '#26282c',
+    stroke: '#7d838b',
+    'stroke-width': 2,
+    'stroke-linejoin': 'round',
+  }, paddle);
+  el('rect', { x: 338.6, y: 719.7, width: 203.1, height: 2.6, rx: 1.3, fill: '#6b6f76' }, paddle);
+  [[531, 683], [538, 683], [545, 683], [575, 683], [531, 759], [575, 759]].forEach(([cx, cy]) =>
+    el('circle', { cx, cy, r: 2, fill: '#55585e' }, paddle)
+  );
+  el('rect', { x: 553.4, y: 712, width: 15.3, height: 17.9, rx: 2, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 1.5 }, paddle);
+  el('circle', { cx: 562.4, cy: 721, r: 12.1, fill: 'none', stroke: '#c4c8ce', 'stroke-width': 3 }, paddle);
+  el('rect', { x: 568.7, y: 716, width: 12.1, height: 10, rx: 1.5, fill: '#aeb3ba', stroke: '#444', 'stroke-width': 1.2 }, paddle);
+  el('rect', { x: 574, y: 713, width: 24, height: 16, rx: 3, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 1.5 }, paddle);
+  feed(antenna, `M1079 902 L1079 975 C1079 1056 1000 1062 920 1062 L660 1062 C632 1062 625 1046 625 1020 L625 852 C625 840 622 834 611 834`);
+  text(antenna, 300, 836, 'Passive antenna', { 'font-size': 15, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+  text(antenna, 300, 856, 'on a mic stand, 1 m clear', { 'font-size': 12, fill: 'currentColor', class: 'cable-label' });
+
+  // a half-wave dipole held upright at arm's length, gripped on the cable just
+  // below its BNC so the hand stays off the rod
+  const dipole = el('g', { visibility: 'hidden' }, cables);
+  const SKIN = '#c9a185';
+  const SKIN_EDGE = '#7a5a45';
+  feed(dipole, `M1079 902 L1079 975 C1079 1056 1000 1062 900 1062 C720 1062 610 1040 578 992 L566 962`);
+  el('line', { x1: 562, y1: 972, x2: 468, y2: 1110, stroke: SKIN_EDGE, 'stroke-width': 47, 'stroke-linecap': 'round' }, dipole);
+  el('line', { x1: 562, y1: 972, x2: 468, y2: 1110, stroke: SKIN, 'stroke-width': 43, 'stroke-linecap': 'round' }, dipole);
+  el('line', { x1: 505, y1: 1058, x2: 455, y2: 1130, stroke: '#3d4a5c', 'stroke-width': 56, 'stroke-linecap': 'round' }, dipole); // sleeve
+  el('rect', { x: STAND_X - 9, y: 898, width: 18, height: 24, rx: 3, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 1.5 }, dipole); // BNC plug on the cable
+  el('rect', { x: STAND_X - 23, y: 916, width: 48, height: 52, rx: 15, fill: SKIN, stroke: SKIN_EDGE, 'stroke-width': 2 }, dipole); // fist
+  [929, 941, 953].forEach((y) => el('line', { x1: STAND_X - 8, x2: STAND_X + 24, y1: y, y2: y, stroke: SKIN_EDGE, 'stroke-width': 1.5, 'stroke-linecap': 'round' }, dipole));
+  el('ellipse', { cx: STAND_X - 17, cy: 940, rx: 8, ry: 15, fill: SKIN, stroke: SKIN_EDGE, 'stroke-width': 2, transform: `rotate(-12 ${STAND_X - 17} 940)` }, dipole); // thumb
+  el('rect', { x: STAND_X - 8, y: 876, width: 16, height: 22, rx: 3, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 1.5 }, dipole); // dipole's BNC
+  for (let y = 880; y < 896; y += 4) el('line', { x1: STAND_X - 8, x2: STAND_X + 8, y1: y, y2: y, stroke: '#8a9099', 'stroke-width': 1 }, dipole);
+  el('circle', { cx: STAND_X, cy: 870, r: 7, fill: '#1d1e21', stroke: '#8a9099', 'stroke-width': 1.5 }, dipole); // swivel
+  el('rect', { x: STAND_X - 4.5, y: 676, width: 9, height: 188, rx: 4.5, fill: '#1d1e21', stroke: '#8a9099', 'stroke-width': 1.5 }, dipole);
+  text(dipole, 400, 800, 'Half-wave dipole', { 'font-size': 15, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+  text(dipole, 400, 820, 'held upright, arm out, 1 m clear', { 'font-size': 12, fill: 'currentColor', class: 'cable-label' });
+
+  // passive helicals on a mic stand, seen from the side with the front pointing
+  // away from the bench. One drawing per model family, from the spec-sheet photos,
+  // at 18 units per inch (the 14" ground plate is 252 tall):
+  //   tube    PWS HA-8089 / S8089 — clear tube 14" long, copper coil, 14" plate, BNC box below
+  //   stl     PWS HA-8241 — the same at 12", thinner tube, more turns
+  //   ts      PWS S4540 TS — short smoked tube, two turns showing through
+  //   dome    PWS S8091 — black dome on the plate
+  //   radome  Sennheiser A 5000-CP — black acrylic radome 5.5" deep on a thin black anodized plate,
+  //           bracket and connector on the back
+  const helical = el('g', { visibility: 'hidden' }, cables);
+  const HX = 600; // ground plate, edge-on
+  const HY = 840; // axis
+  const helicalStyles = {};
+  const stand = (g, x, top) => {
+    [[-72, 0], [72, 0], [-30, 4]].forEach(([dx, dy]) =>
+      el('line', { x1: x, y1: FLOOR - 34, x2: x + dx, y2: FLOOR + dy, stroke: '#6b7078', 'stroke-width': 6, 'stroke-linecap': 'round' }, g)
+    );
+    el('rect', { x: x - 5, y: top, width: 10, height: FLOOR - 34 - top, rx: 3, fill: '#7d838b', stroke: '#3b3f45', 'stroke-width': 1.5 }, g);
+    el('rect', { x: x - 8, y: FLOOR - 40, width: 16, height: 10, rx: 2, fill: '#4a4e55', stroke: '#9aa0a8', 'stroke-width': 1 }, g);
+  };
+  const plate = (g, r, thin) =>
+    el('ellipse', thin
+      ? { cx: HX, cy: HY, rx: 6, ry: r, fill: '#1c1d20', stroke: '#6b7078', 'stroke-width': 2 }
+      : { cx: HX, cy: HY, rx: 10, ry: r, fill: '#2a2c30', stroke: '#111', 'stroke-width': 4 }, g);
+  const coil = (g, { x0, len, r, turns, opacity = 1 }) => {
+    const n = Math.round(turns * 40);
+    const at = (k) => {
+      const a = 2 * Math.PI * turns * (k / n);
+      return { x: x0 - len * (k / n) + 0.2 * r * Math.sin(a), y: HY - r * Math.cos(a), front: Math.sin(a) > 0 };
+    };
+    for (let k = 0; k < n; k++) {
+      const p = at(k);
+      const q = at(k + 1);
+      el('line', { x1: p.x, y1: p.y, x2: q.x, y2: q.y, stroke: '#c07a3a', 'stroke-width': p.front ? 3.5 : 2, opacity: (p.front ? 1 : 0.35) * opacity, 'stroke-linecap': 'round' }, g);
+    }
+  };
+  const tube = (g, { len, r, fill, opacity, edge }) => {
+    const x1 = HX - 8 - len;
+    el('rect', { x: x1, y: HY - r, width: len, height: 2 * r, fill, 'fill-opacity': opacity, stroke: edge, 'stroke-width': 1.5 }, g);
+    el('ellipse', { cx: x1, cy: HY, rx: Math.max(8, r * 0.22), ry: r, fill, 'fill-opacity': opacity, stroke: edge, 'stroke-width': 1.5 }, g);
+  };
+  // PWS: the right-angle BNC comes out of a black box at the foot of the plate, where the stand mounts
+  const pwsBox = (g, r) => {
+    const y = HY + r - 16;
+    el('rect', { x: HX - 30, y, width: 30, height: 34, rx: 4, fill: '#1f2023', stroke: '#55585e', 'stroke-width': 1.5 }, g);
+    el('rect', { x: HX, y: y + 14, width: 22, height: 16, rx: 3, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 1.5 }, g);
+    return { standX: HX - 15, standTop: y + 34, plugX: HX + 22, plugY: y + 22 };
+  };
+  const helicalFeed = (g, x, y, riseX) =>
+    feed(g, `M1079 902 L1079 975 C1079 1056 1000 1062 920 1062 L${riseX + 40} 1062 C${riseX + 12} 1062 ${riseX} 1050 ${riseX} 1030 L${riseX} ${y + 20} C${riseX} ${y + 8} ${riseX - 6} ${y} ${x + 8} ${y}`);
+  const pws = (name, r, front) => {
+    const g = el('g', { visibility: 'hidden' }, helical);
+    helicalStyles[name] = g;
+    const box = pwsBox(el('g', {}, g), r);
+    stand(g, box.standX, box.standTop);
+    g.appendChild(g.firstChild); // the box sits in front of the stand
+    helicalFeed(g, box.plugX, box.plugY, 652);
+    front(g);
+    plate(g, r, false);
+  };
+  pws('tube', 126, (g) => {
+    tube(g, { len: 252, r: 52, fill: '#cfe3f2', opacity: 0.3, edge: '#8fb2cc' });
+    coil(g, { x0: HX - 10, len: 248, r: 50, turns: 4.5 });
+  });
+  pws('stl', 108, (g) => {
+    tube(g, { len: 216, r: 33, fill: '#cfe3f2', opacity: 0.3, edge: '#8fb2cc' });
+    coil(g, { x0: HX - 10, len: 212, r: 31, turns: 6 });
+  });
+  pws('ts', 126, (g) => {
+    coil(g, { x0: HX - 10, len: 90, r: 64, turns: 1.6, opacity: 0.8 });
+    tube(g, { len: 96, r: 68, fill: '#2f343a', opacity: 0.55, edge: '#1b1d20' });
+  });
+  pws('dome', 126, (g) => {
+    el('path', { d: `M${HX - 6} ${HY - 112} A 92 112 0 0 0 ${HX - 6} ${HY + 112} Z`, fill: '#1c1d20', stroke: '#6b7078', 'stroke-width': 2 }, g);
+    el('path', { d: `M${HX - 40} ${HY - 92} A 70 90 0 0 0 ${HX - 82} ${HY - 10}`, fill: 'none', stroke: '#5a5e66', 'stroke-width': 5, 'stroke-linecap': 'round', opacity: 0.7 }, g); // sheen
+  });
+  {
+    // Sennheiser: bracket on the back of the plate, N socket in the middle of the back
+    const g = el('g', { visibility: 'hidden' }, helical);
+    helicalStyles.radome = g;
+    stand(g, HX + 24, HY + 126);
+    el('rect', { x: HX + 4, y: HY + 50, width: 34, height: 76, rx: 3, fill: '#dfe6ee', 'fill-opacity': 0.8, stroke: '#8a9099', 'stroke-width': 1.5 }, g); // Lexan bracket
+    el('rect', { x: HX + 6, y: HY - 10, width: 16, height: 20, rx: 2, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 1.5 }, g); // N socket
+    el('rect', { x: HX + 22, y: HY - 8, width: 18, height: 16, rx: 2, fill: '#b9bec5', stroke: '#444', 'stroke-width': 1.5 }, g); // N-to-BNC adaptor
+    helicalFeed(g, HX + 40, HY, 676);
+    el('path', { d: `M${HX - 4} ${HY - 82} L${HX - 72} ${HY - 82} Q${HX - 103} ${HY - 82} ${HX - 103} ${HY - 50} L${HX - 103} ${HY + 50} Q${HX - 103} ${HY + 82} ${HX - 72} ${HY + 82} L${HX - 4} ${HY + 82} Z`, fill: '#141518', stroke: '#6b7078', 'stroke-width': 2 }, g);
+    el('line', { x1: HX - 92, y1: HY - 50, x2: HX - 92, y2: HY + 30, stroke: '#4a4e55', 'stroke-width': 4, 'stroke-linecap': 'round', opacity: 0.7 }, g); // sheen
+    plate(g, 126, true);
+  }
+  text(helical, 200, 1000, 'Passive helical', { 'font-size': 15, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+  text(helical, 200, 1020, 'on a mic stand, 2 m open in front', { 'font-size': 12, fill: 'currentColor', class: 'cable-label' });
+
+  // --- state rendering ------------------------------------------------------
+
+  let view = { startHz: 0, stopHz: 1.5e9, refDbm: 0, normalized: false, refPosPct: 100 };
+
+  function yFor(db) {
+    // 10 dB/div. Raw: the top line is the reference level. Normalized: 0 dB
+    // sits at Norm Ref Pos (0% bottom, 100% top).
+    const div = (G.y1 - G.y0) / 10;
+    const y = view.normalized
+      ? G.y0 + ((100 - view.refPosPct) / 100) * (G.y1 - G.y0) - (db / 10) * div
+      : G.y0 + ((view.refDbm - db) / 10) * div;
+    return Math.min(G.y1, Math.max(G.y0, y));
+  }
+  const xFor = (hz) => G.x0 + ((hz - view.startHz) / (view.stopHz - view.startHz)) * (G.x1 - G.x0);
+
+  function renderStatus() {
+    status.top.textContent = view.normalized
+      ? `Norm Ref 0.00 dB @ ${view.refPosPct}%   10 dB/div   (dB)`
+      : `Ref ${view.refDbm.toFixed(2)} dBm   10 dB/div`;
+    status.bottom.textContent = `Start ${fmtMHz(view.startHz)}`;
+    status.bottomR.textContent = `Stop ${fmtMHz(view.stopHz)}`;
+    // the 0 dB normalization reference, shown only while Normalize is on
+    refLine.setAttribute('visibility', view.normalized ? 'visible' : 'hidden');
+    if (view.normalized) {
+      refLine.setAttribute('y1', yFor(0));
+      refLine.setAttribute('y2', yFor(0));
+    }
+  }
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let pace = 1;
+  let currentMenu = { title: '', items: [] };
+
+  const api = {
+    svg,
+    setPace(p) {
+      pace = p;
+    },
+
+    currentMenu: () => ({ ...currentMenu, items: currentMenu.items.map((i) => ({ ...i })) }),
+
+    /** Light up a key the way a finger would press it. */
+    async press(id, holdMs = 420) {
+      const node = keyNodes[id];
+      if (!node) throw new Error(`No key "${id}" on the panel`);
+      node.classList.add('pressed');
+      await sleep(holdMs * pace);
+      node.classList.remove('pressed');
+      node.classList.add('was-pressed');
+      setTimeout(() => node.classList.remove('was-pressed'), 1400);
+      await sleep(160 * pace);
+    },
+
+    async turnKnob(clicks) {
+      const node = keyNodes.knob;
+      node.classList.add('pressed');
+      const steps = Math.min(Math.abs(clicks), 12);
+      for (let i = 0; i < steps; i++) {
+        knobAngle += Math.sign(clicks) * 20;
+        node.querySelector('.knob-dial').setAttribute('transform', `rotate(${knobAngle})`);
+        await sleep(90 * pace);
+      }
+      node.classList.remove('pressed');
+      await sleep(120 * pace);
+    },
+
+    setMenu(title, items = []) {
+      currentMenu = { title, items };
+      menuTitleText.querySelector('tspan').textContent = title;
+      menuItems.forEach((m, i) => {
+        const item = items[i] ?? {};
+        m.label.textContent = item.label ?? '';
+        m.value.textContent = item.value ?? '';
+        m.box.setAttribute('fill', item.active ? '#1d4f91' : '#16202c');
+      });
+    },
+
+    /** Highlight the menu item behind softkey n (1-7). */
+    selectSoft(n) {
+      menuItems.forEach((m, i) => m.box.setAttribute('stroke', i === n - 1 ? '#3fa7ff' : '#33475e'));
+    },
+
+    setMenuValue(n, value, active) {
+      const m = menuItems[n - 1];
+      if (value !== undefined) m.value.textContent = value;
+      if (active !== undefined) m.box.setAttribute('fill', active ? '#1d4f91' : '#16202c');
+    },
+
+    setEntry(label, value) {
+      if (label === null) {
+        entry.setAttribute('visibility', 'hidden');
+        return;
+      }
+      entry.setAttribute('visibility', 'visible');
+      entryLabel.textContent = label;
+      entryValue.textContent = value;
+    },
+
+    setView(patch) {
+      view = { ...view, ...patch };
+      renderStatus();
+    },
+
+    setTg(on, levelDbm = -20) {
+      status.tg.textContent = on ? `TG ${levelDbm.toFixed(0)} dBm` : '';
+      keyNodes.tg.classList.toggle('lit', !!on);
+    },
+
+    setTrace(points, { startHz, stopHz, normalized } = {}) {
+      if (startHz !== undefined) view = { ...view, startHz, stopHz, normalized: !!normalized };
+      renderStatus();
+      if (!points?.length) {
+        tracePath.setAttribute('points', '');
+        return;
+      }
+      const n = points.length - 1;
+      tracePath.setAttribute(
+        'points',
+        points.map((v, i) => `${(G.x0 + ((G.x1 - G.x0) * i) / n).toFixed(1)},${yFor(v).toFixed(1)}`).join(' ')
+      );
+    },
+
+    /** Shade frequency bands on the screen: [{ lo, hi }] in MHz. */
+    setBands(bands = []) {
+      bandLayer.replaceChildren();
+      for (const b of bands) {
+        const x0 = Math.max(G.x0, xFor(b.lo * 1e6));
+        const x1 = Math.min(G.x1, xFor(b.hi * 1e6));
+        if (x1 > x0) el('rect', { x: x0, y: G.y0, width: Math.max(2, x1 - x0), height: G.y1 - G.y0, fill: '#3fa7ff', opacity: 0.13 }, bandLayer);
+      }
+    },
+
+    setMarker(hz, db, unit = 'dB') {
+      markerLayer.replaceChildren();
+      if (hz === null || hz === undefined) return;
+      const x = xFor(hz);
+      const y = yFor(db);
+      el('path', { d: `M${x} ${y - 2} l-7 -12 h14 z`, fill: '#3fe08c' }, markerLayer);
+      text(markerLayer, x, y - 18, '1', { 'font-size': 11, fill: '#3fe08c', 'font-weight': 700 });
+      const t = el('text', { x: G.x0 + 8, y: G.y0 + 18, fill: '#3fe08c', 'font-size': 13, 'font-family': 'ui-monospace, Menlo, Consolas, monospace' }, markerLayer);
+      t.textContent = `Mkr1 ${fmtMHz(hz)}`;
+      const t2 = el('text', { x: G.x0 + 8, y: G.y0 + 36, fill: '#3fe08c', 'font-size': 15, 'font-weight': 700, 'font-family': 'ui-monospace, Menlo, Consolas, monospace' }, markerLayer);
+      t2.textContent = `${db >= 0 ? ' ' : ''}${db.toFixed(2)} ${unit}`;
+    },
+
+    /** 'none' | 'jumper' | 'jumper-atten' | 'dut' | 'bridge-open' | 'bridge-load' | 'bridge-cable' | 'bridge-antenna' | 'bridge-dipole' | 'bridge-helical[:tube|stl|ts|dome|radome]' | 'bridge-atten' */
+    setConnection(kind) {
+      const show = (node, on) => node.setAttribute('visibility', on ? 'visible' : 'hidden');
+      // the bridge and what hangs off it need room below the analyzer
+      svg.setAttribute('viewBox', kind === 'bridge-antenna' || kind === 'bridge-dipole' || kind.startsWith('bridge-helical') ? '0 0 1420 1090' : kind.startsWith('bridge') ? '0 0 1420 1015' : '0 0 1420 860');
+      show(jumper, kind === 'jumper');
+      show(atten, kind === 'jumper-atten');
+      show(dut, kind === 'dut');
+      show(bridge, kind.startsWith('bridge'));
+      show(load, kind === 'bridge-load');
+      show(attLoad, kind === 'bridge-atten');
+      show(cableLoad, kind === 'bridge-cable');
+      show(antenna, kind === 'bridge-antenna');
+      show(dipole, kind === 'bridge-dipole');
+      show(helical, kind.startsWith('bridge-helical'));
+      // 'bridge-helical:dome' and so on pick the model's drawing
+      // (only while a helical is up: a child set visible shows even inside a hidden group)
+      const style = kind.startsWith('bridge-helical') ? kind.split(':')[1] ?? 'tube' : null;
+      for (const [name, g] of Object.entries(helicalStyles)) show(g, name === style);
+    },
+
+    /** Pulse the connectors a person has to touch. */
+    attention(portIds = []) {
+      for (const [id, node] of Object.entries(ports)) node.classList.toggle('attention', portIds.includes(id));
+    },
+  };
+
+  api.setMenu('', []);
+  renderStatus();
+  return api;
+}

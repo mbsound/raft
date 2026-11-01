@@ -1,0 +1,7 @@
+# measurement history: stays on the bench, never in the repo
+data/
+
+node_modules/
+.DS_Store
+Thumbs.db
+*.log

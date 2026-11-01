@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RAFT</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div>
+        <h1>RAFT</h1>
+        <span>Rigol Automated Frequency Tester</span>
+      </div>
+    </div>
+    <div class="conn">
+      <label class="tb-field">
+        <span>Network interface</span>
+        <select id="nic"></select>
+      </label>
+      <label class="tb-field">
+        <span>Analyzer IP</span>
+        <input id="ip" type="text" inputmode="decimal" spellcheck="false" placeholder="192.168.0.100">
+      </label>
+      <div class="discover-wrap">
+        <button class="btn" id="discover" type="button">Discover</button>
+        <div class="dropdown" id="discover-results" hidden></div>
+      </div>
+      <button class="btn primary" id="connect" type="button">Connect</button>
+      <label class="demo-toggle" title="Run tests against a simulated analyzer">
+        <input type="checkbox" id="demo"> Demo
+      </label>
+      <div class="status-chip" id="conn-status">Not connected</div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <nav class="pane tests-pane" aria-label="Tests">
+      <div class="pane-title">Tests</div>
+      <div class="test-search">
+        <input id="test-search" type="search" placeholder="Search tests or a model number" aria-label="Search tests or a model number" autocomplete="off" spellcheck="false">
+      </div>
+      <div id="tests"></div>
+    </nav>
+
+    <section class="pane panel-pane" aria-label="Analyzer">
+      <div class="pane-title">
+        <span>Front panel</span>
+        <label class="pace">Key speed
+          <select id="pace">
+            <option value="2">Slow</option>
+            <option value="1">Normal</option>
+            <option value="0.4">Fast</option>
+          </select>
+        </label>
+      </div>
+      <div id="panel" class="panel-host"></div>
+      <div class="caption-bar">
+        <div id="caption" class="caption">Key presses appear here as a test runs.</div>
+        <div id="keylog" class="keylog"></div>
+      </div>
+    </section>
+
+    <aside class="pane step-pane" aria-label="Instructions">
+      <div id="step-dots" class="step-dots"></div>
+      <div id="step" class="step-body"></div>
+      <div id="step-footer" class="step-footer"></div>
+    </aside>
+  </main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

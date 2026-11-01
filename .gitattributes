@@ -1,0 +1,4 @@
+* text=auto
+# Windows needs CRLF in batch files; macOS needs LF in the double-click script
+*.bat text eol=crlf
+*.command text eol=lf
