@@ -3,5 +3,6 @@
 import cableLoss from './cable-loss.js';
 import { cableVswr, antennaVswr, dipoleVswr, helicalVswr, attenuatorVswr } from './vswr.js';
 import attenuator from './attenuator.js';
+import distribution from './distribution.js';
 
-export const TESTS = [cableLoss, cableVswr, antennaVswr, dipoleVswr, helicalVswr, attenuator, attenuatorVswr];
+export const TESTS = [cableLoss, cableVswr, antennaVswr, dipoleVswr, helicalVswr, attenuator, attenuatorVswr, distribution];

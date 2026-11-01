@@ -394,7 +394,8 @@ function enterStep(idx) {
   run.error = null;
   const step = run.test.steps[idx];
   // a connection can depend on the step's fields (which antenna is being drawn)
-  if (step.connection) setConnection(typeof step.connection === 'function' ? step.connection(run.form) : step.connection);
+  // a connection can depend on the step's fields and state (which unit, which port is being drawn)
+  if (step.connection) setConnection(typeof step.connection === 'function' ? step.connection(run.form, run.state) : step.connection);
   panel.attention(step.attention ?? []);
   renderSteps();
 }
@@ -492,13 +493,16 @@ function makeCtx() {
   return ctx;
 }
 
+/** Where a step goes next: a step id or index, or a function of the run's state (a step repeated per port). */
+const nextOf = (step) => (typeof step.next === 'function' ? step.next(app.run.state) : step.next);
+
 async function runStep() {
   const run = app.run;
   const step = run.test.steps[run.stepIdx];
   const go = (target) => enterStep(typeof target === 'string' ? run.test.steps.findIndex((s) => s.id === target) : target);
   if (!step.run) {
     for (const id of step.clearFields ?? []) delete run.form[id];
-    return go(step.next ?? run.stepIdx + 1);
+    return go(nextOf(step) ?? run.stepIdx + 1);
   }
 
   // read the step's fields before they re-render
@@ -519,7 +523,7 @@ async function runStep() {
       app.cal = { key: calibrationKey(step.calibration), label: titleCase(run.test.name), demo: app.demo, at: now, checkedAt: now, state: { ...run.state } };
     }
     run.busy = false;
-    go(step.next ?? run.stepIdx + 1);
+    go(nextOf(step) ?? run.stepIdx + 1);
   } catch (err) {
     run.busy = false;
     run.error = err.message;
@@ -532,6 +536,12 @@ async function runStep() {
 
 async function secondaryAction(action) {
   const run = app.run;
+  // a test's own secondary button (e.g. "Back one port"): change state, then show the step again
+  if (typeof action === 'function') {
+    action(run.state);
+    enterStep(run.stepIdx);
+    return;
+  }
   if (action === 'skip') {
     for (const id of run.test.steps[run.stepIdx].clearFields ?? []) delete run.form[id];
     enterStep(run.stepIdx + 1);
@@ -617,12 +627,14 @@ function renderSteps() {
     body.querySelector('.alert.error')?.scrollIntoView({ block: 'nearest' });
   }
 
+  // a secondary button can depend on state ("Back one port" only once there is one to go back to)
+  const secondary = typeof step.secondary === 'function' ? step.secondary(run.state) : step.secondary;
   const needsHw = !!step.run;
   const label = run.busy ? 'Working…' : run.error ? 'Try again' : step.button ?? 'Next';
   footer.innerHTML = `
     ${!ready && needsHw ? '<div class="footer-hint">Connect to an analyzer (top bar) or turn on Demo mode.</div>' : ''}
     <div class="footer-buttons">
-      ${step.secondary ? `<button class="btn ghost" id="secondary" title="${esc(step.secondary.title ?? '')}" ${run.busy ? 'disabled' : ''}>${esc(step.secondary.label)}</button>` : ''}
+      ${secondary ? `<button class="btn ghost" id="secondary" title="${esc(secondary.title ?? '')}" ${run.busy ? 'disabled' : ''}>${esc(secondary.label)}</button>` : ''}
       <button class="btn primary" id="primary" ${run.busy || (needsHw && !ready) ? 'disabled' : ''}>${esc(label)}${run.busy ? '' : ' →'}</button>
     </div>`;
   $('#primary').addEventListener('click', runStep);
@@ -630,11 +642,11 @@ function renderSteps() {
     for (const f of step.fields ?? []) {
       document.getElementById(`f-${f.id}`)?.addEventListener('change', (e) => {
         run.form[f.id] = e.target.value;
-        setConnection(step.connection(run.form));
+        setConnection(step.connection(run.form, run.state));
       });
     }
   }
-  $('#secondary')?.addEventListener('click', () => secondaryAction(step.secondary.action));
+  $('#secondary')?.addEventListener('click', () => secondaryAction(secondary.action));
   body.querySelectorAll('[data-action]').forEach((b) =>
     b.addEventListener('click', () => test.actions?.[b.dataset.action]?.(run.state, app.history[test.id]))
   );

@@ -106,7 +106,7 @@ export function traceAt(trace, mhz) {
  * `rbwKHz` and `attDb` fix the RBW and input attenuator; left out, both stay
  * coupled (auto).
  */
-export async function setupSweep(ctx, { refDbm = -10, bands = BANDS, rbwKHz, attDb, span = SPAN } = {}) {
+export async function setupSweep(ctx, { refDbm = -10, bands = BANDS, rbwKHz, attDb, span = SPAN, tgDbm = -20 } = {}) {
   const { panel, inst } = ctx;
   const startMHz = Math.round(span.startHz / 1e6);
   const stopMHz = Math.round(span.stopHz / 1e6);
@@ -160,17 +160,17 @@ export async function setupSweep(ctx, { refDbm = -10, bands = BANDS, rbwKHz, att
     await ctx.enterNumber(1, 'RBW', String(rbwKHz), MENUS.freqUnits, 3, 'kHz');
   }
 
-  ctx.say('Tracking generator: -20 dBm, no offset, on');
+  ctx.say(`Tracking generator: ${tgDbm} dBm, no offset, on`);
   await ctx.press('tg', 'TG');
   panel.setMenu('TG', MENUS.tg);
-  await ctx.enterNumber(2, 'TG Level', '20', MENUS.amplUnits, 2, '-dBm');
-  await inst.write(':SOUR:POW:LEV:IMM:AMPL -20');
+  await ctx.enterNumber(2, 'TG Level', String(Math.abs(tgDbm)), MENUS.amplUnits, tgDbm < 0 ? 2 : 1, tgDbm < 0 ? '-dBm' : 'dBm');
+  await inst.write(`:SOUR:POW:LEV:IMM:AMPL ${tgDbm}`);
   await ctx.enterNumber(3, 'TG Lvl Offset', '0', MENUS.dbUnits, 1, 'dB');
   await inst.write(':SOUR:CORR:OFFS 0');
   await ctx.press('soft1', 'TG On');
   panel.setMenuValue(1, 'On', true);
   await inst.write(':OUTP ON');
-  panel.setTg(true, -20);
+  panel.setTg(true, tgDbm);
 }
 
 /** Mean raw level (dBm) across the bands, every 10 MHz: "is the signal getting through?" */
@@ -184,7 +184,7 @@ export function levelAcrossBands(trace, bands = BANDS) {
  */
 /**
  * A calibration step describes what it leaves on the analyzer:
- *   { standard, span, rbwKHz, attDb, refDbm, refPosPct, bands, tolDb }
+ *   { standard, span, rbwKHz, attDb, refDbm, tgDbm, refPosPct, bands, tolDb }
  * `standard` is what was on the ports when the reference was stored (a
  * particular jumper, or the bridge with its DUT port open). Two steps with the
  * same key leave the same reference, so one can reuse the other's — after a
@@ -192,7 +192,7 @@ export function levelAcrossBands(trace, bands = BANDS) {
  * where and how closely that check looks, and are not part of the key.
  */
 export const calibrationKey = (c) =>
-  JSON.stringify([c.standard, c.span.startHz, c.span.stopHz, c.rbwKHz ?? 'auto', c.attDb ?? 'auto', c.refDbm]);
+  JSON.stringify([c.standard, c.span.startHz, c.span.stopHz, c.rbwKHz ?? 'auto', c.attDb ?? 'auto', c.refDbm, c.tgDbm ?? -20]);
 
 /**
  * Confirm a stored calibration still holds: Normalize still on, the same sweep,
@@ -204,7 +204,7 @@ export async function checkCalibration(ctx, cal) {
   ctx.say('Checking the calibration is still good');
   panel.setView({ startHz: cal.span.startHz, stopHz: cal.span.stopHz, refDbm: cal.refDbm, normalized: true, refPosPct: cal.refPosPct });
   panel.setBands(cal.bands);
-  panel.setTg(true, -20);
+  panel.setTg(true, cal.tgDbm ?? -20);
   if (String(await inst.query(':CALC:NTD?')).trim() !== '1') {
     throw new Error('The analyzer is no longer calibrated (Normalize is off). Press Calibrate Again.');
   }

@@ -34,7 +34,7 @@ export const bridge = {
  * in, so sweeps look like a jumper or a ~50 ft run of 9913F7.
  */
 export function createSimulator(connection) {
-  const st = { start: 0, stop: 1.5e9, tg: false, ntd: false, ref: null, dipoleMHz: 540, attenDb: 10, helical: { lo: 460, hi: 900 } };
+  const st = { start: 0, stop: 1.5e9, tg: false, ntd: false, ref: null, dipoleMHz: 540, attenDb: 10, helical: { lo: 460, hi: 900 }, tgDbm: -20, gainDb: 5 };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const noise = () => (Math.random() - 0.5) * 0.08;
   const rawAt = (hz) => {
@@ -69,6 +69,17 @@ export function createSimulator(connection) {
       const c = st.dipoleMHz * 0.97;
       return open + floor(-2 - 22 * Math.exp(-(((mhz - c) / (0.16 * c)) ** 2)));
     }
+    // two BNC test leads (about 0.8 dB together), joined by a barrel or with a
+    // distribution unit between them: its gain, a little ripple, and each port a
+    // touch different from the next, the way real outputs are
+    const leads = st.tgDbm - 0.7 - 0.0003 * mhz;
+    if (connection() === 'leads-barrel') return leads + noise();
+    if (connection().startsWith('dist:')) {
+      const [, , gen, rf] = connection().split(':');
+      if (!gen || !rf) return -62 + Math.random() * 6;
+      const port = [...`${gen}${rf}`].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 997, 7) / 997 - 0.5;
+      return leads + st.gainDb + 0.6 * port + 0.25 * Math.sin(mhz / 37) + noise();
+    }
     if (connection().startsWith('bridge-helical')) {
       // a broadband helical: well matched across its rated range, a little ripple,
       // getting steadily worse outside it
@@ -96,6 +107,7 @@ export function createSimulator(connection) {
         let m;
         if ((m = /:SENS:FREQ:STAR (\S+)/.exec(c))) st.start = Number(m[1]);
         if ((m = /:SENS:FREQ:STOP (\S+)/.exec(c))) st.stop = Number(m[1]);
+        if ((m = /:SOUR:POW:LEV:IMM:AMPL (\S+)/.exec(c))) st.tgDbm = Number(m[1]);
         if (/:OUTP ON/.test(c)) st.tg = true;
         if (/:OUTP OFF/.test(c)) st.tg = false;
         if (/:CALC:NTD ON/.test(c)) st.ntd = true;
@@ -128,6 +140,7 @@ export function createSimulator(connection) {
       if (h?.dipoleMHz) st.dipoleMHz = h.dipoleMHz;
       if (h?.attenDb !== undefined) st.attenDb = h.attenDb;
       if (h?.helical) st.helical = h.helical;
+      if (h?.gainDb !== undefined) st.gainDb = h.gainDb;
     },
     async release() {
       Object.assign(st, { tg: false, ntd: false });

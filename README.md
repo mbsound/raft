@@ -91,6 +91,7 @@ the full calibration instead.
 | Cable VSWR, Passive LPDA Antenna VSWR, Attenuator VSWR | Bridge, DUT port open, 400 MHz – 1 GHz | ±0.5 dB |
 | Passive Dipole VSWR, Passive Helical Antenna VSWR | Bridge, DUT port open, 100 MHz – 1.3 GHz | ±0.5 dB |
 | Cable Line-Loss, Fixed Attenuator | Short BNC jumper on the N-to-BNC adaptors, 400 MHz – 1 GHz | ±0.1 dB |
+| Antenna Distribution Insertion Loss (on its own) | Two BNC test leads joined by a barrel, generator at −30 dBm | ±0.1 dB |
 
 **Why Line-Loss and Fixed Attenuator can share.** Both normalize on the
 bench's standard thru hookup: an N-to-BNC adaptor on GEN OUTPUT and on RF
@@ -301,6 +302,47 @@ them, fit the bridge, then check VSWR for all of them.
 - **No recalibration** between models, and no serial numbers. Results go in the
   session list and session CSV, not the long-term history.
 
+## Antenna Distribution Insertion Loss
+
+Gain through every port of a Wisycom active splitter or combiner (SPL2216,
+SPL2208, MAT244 in its three frequency versions, MAT288), against the rating
+in its manual. All four are active, so the "loss" is a gain, shown as
+`+5.1 dB` and so on.
+
+| Step | You do | The app does |
+|---|---|---|
+| 1. Normalize the Test Leads | N-to-BNC adaptors on GEN OUTPUT and RF INPUT, a BNC test lead on each, the leads joined by a BNC female-female barrel | Sweeps 400 MHz – 1 GHz with the generator at **−30 dBm**, below the SPL's overload light, at RBW 100 kHz and 0 dB attenuation; stores both leads as 0 dB, halfway up the screen |
+| 2. Choose the Unit | Take the barrel off; pick the model; optionally enter its serial | Plans every port once |
+| 3. Prepare the Unit | Unlock it; antenna bias / booster power **off**; SPL: inputs 1A 1B 2A 2B on; MAT: RF Matrix **8→4**, every input RF on, DC off, attenuation 0 dB | Shows the unit's rear panel |
+| 4. Measure Each Port | Move the leads where the drawing shows (GEN lead green, RF lead orange); **Back One Port** re-measures the last one | Averages 4 sweeps per port, refuses a port with almost no signal (wrong socket or input off) rather than recording it |
+| 5. Result | Return it, or re-seat and re-test the flagged ports | Average gain, lowest and highest paths, a verdict, every port in a table (downloadable as CSV), the furthest-off port plotted |
+
+| Unit | Ports tested | Rated gain |
+|---|---|---|
+| SPL2216 | 36: IN 1A to all 16 A outputs and CASCADE A, IN 2A to OUT A1; the same for B | +5 dB to outputs, +1.5 dB to cascade |
+| SPL2208 | 20: the same with 8 outputs a side | +5 dB, +1.5 dB to cascade |
+| MAT244 / _X / _X1 | 11: IN 1 to W, X, Y, Z; IN 2–8 to W | 0 dB in 8→4 |
+| MAT288 | 22: the MAT244 pattern in row a and row b | 0 dB in 8→4 |
+
+- **Why 8→4 for the MATs.** In the manual's routing diagrams, 8→4 sends
+  every input to every output through every amplifier, so one routing reaches
+  every socket. The other routings use the same parts.
+- **Limits:**
+  - Judged over **470–960 MHz**, capped at the unit's own top frequency (840 MHz
+    for a plain MAT244).
+  - **Pass** within ±1.5 dB of the rated gain, **Check** within ±2.5 dB, **Fail**
+    beyond that.
+  - An output more than 1 dB away from the unit's other outputs is a **Check**
+    even inside the limit, since one weak output matters on a splitter.
+  - The manuals give the gain only as "approx." with ±1 dB typical linearity, so
+    these limits are the shop's, chosen with that in mind.
+- **History:** with a serial number, each unit's result is saved in
+  `antenna-distribution.*`: one CSV row per unit, with every port in the JSONL.
+
+To add a unit or change a rating, edit `UNITS` and `planFor` in
+`public/tests/distribution.js`. Its rear-panel layout is in `distPorts` in
+`public/panel.js`.
+
 ## Measurement history
 
 Every measurement with a **serial number** is saved permanently in the
@@ -314,6 +356,7 @@ appended to:
 | Cable VSWR | `cable-vswr.*` |
 | Passive LPDA Antenna VSWR | `antenna-lpda-vswr.*` |
 | Passive Helical Antenna VSWR | `antenna-helical-vswr.*` |
+| Antenna Distribution Insertion Loss | `antenna-distribution.*` |
 
 The dipole and both attenuator tests have no serial numbers, so they keep no
 long-term history; their results go in the session CSV. The dipole and helical
@@ -428,7 +471,7 @@ also MIT.
 ## Disclaimer
 
 RAFT is not affiliated with or endorsed by RIGOL Technologies, Shure,
-Sennheiser, Professional Wireless Systems or Mini-Circuits. Product names are
+Sennheiser, Professional Wireless Systems, Wisycom or Mini-Circuits. Product names are
 used only to identify the equipment each test supports. Limits come from the
 manufacturers' published specifications where one exists; check them against
 your own requirements before relying on a verdict.

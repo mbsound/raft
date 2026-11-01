@@ -504,6 +504,136 @@ export function createPanel(host) {
   text(helical, 200, 1000, 'Passive helical', { 'font-size': 15, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
   text(helical, 200, 1020, 'on a mic stand, 2 m open in front', { 'font-size': 12, fill: 'currentColor', class: 'cable-label' });
 
+  // --- antenna distribution (Wisycom SPL2216/SPL2208/MAT244/MAT288) -------------
+  // Two BNC test leads from the analyzer's N-to-BNC adaptors: joined by a barrel to
+  // normalize, then on the unit's rear panel. The rear panels follow the quick-guide
+  // and manual photos: SPL rows A (top) and B, outputs 16–9 | IN 2, IN 1 | CASCADE |
+  // outputs 8–1; MAT244 one row W X Y Z | 8…1; MAT288 the same in rows a and b.
+  // 19" = 1280 units, so 1U (44 mm) is about 117 tall. Redrawn on each change.
+  const distLayer = el('g', { visibility: 'hidden' }, cables);
+  const RACK = { x0: 70, x1: 1350, y0: 930, h: 117 };
+  const ROW = { top: RACK.y0 + 35, bottom: RACK.y0 + 83, single: RACK.y0 + 58 };
+  const splCols = (outputs) => {
+    const cols = [];
+    if (outputs === 16) for (let k = 0; k < 8; k++) cols.push({ id: `${16 - k}`, x: 272 + k * 55 });
+    cols.push({ id: 'in-2', x: 715 }, { id: 'in-1', x: 760 }, { id: 'casc', x: 813 });
+    for (let k = 0; k < 8; k++) cols.push({ id: `${8 - k}`, x: 880 + k * 51.6 });
+    return cols;
+  };
+  /** Every socket on a unit's rear panel: id → { x, y, text }. */
+  function distPorts(unit) {
+    const ports = {};
+    if (unit.startsWith('spl')) {
+      for (const [side, y] of [['A', ROW.top], ['B', ROW.bottom]]) {
+        for (const c of splCols(unit === 'spl2216' ? 16 : 8)) {
+          if (c.id === 'in-2' || c.id === 'in-1') ports[`in-${c.id.slice(3)}${side}`] = { x: c.x, y, text: c.id.slice(3) };
+          else if (c.id === 'casc') ports[`casc-${side}`] = { x: c.x, y, text: 'CASC' };
+          else ports[`out-${side}${c.id}`] = { x: c.x, y, text: c.id };
+        }
+      }
+    } else {
+      const rows = unit === 'mat288' ? [['a', ROW.top], ['b', ROW.bottom]] : [['', ROW.single]];
+      const outX = unit === 'mat288' ? [601, 655, 710, 764] : [545, 607, 676, 740];
+      const inX = unit === 'mat288' ? [812, 879, 946, 1013, 1080, 1147, 1214, 1281] : [810, 874, 944, 1008, 1083, 1148, 1212, 1276];
+      for (const [row, y] of rows) {
+        ['W', 'X', 'Y', 'Z'].forEach((o, i) => (ports[`out-${o}${row}`] = { x: outX[i], y, text: o }));
+        inX.forEach((x, i) => (ports[`in-${8 - i}${row}`] = { x, y, text: String(8 - i) }));
+      }
+    }
+    return ports;
+  }
+  const portName = (id) =>
+    id.startsWith('in-') ? `IN ${id.slice(3)}` : id.startsWith('casc-') ? `CASCADE ${id.slice(5)}` : `OUT ${id.slice(4)}`;
+  const lead = (g, x0, x, y) => feed(g, `M${x0} 646 L${x0} 700 C${x0} 840 ${x} 830 ${x} ${y}`);
+  const bncSocket = (g, x, y) => {
+    el('circle', { cx: x, cy: y, r: 17, fill: '#c4c8ce', stroke: '#2b2e33', 'stroke-width': 2 }, g);
+    el('circle', { cx: x, cy: y, r: 9, fill: '#7d838b', stroke: '#2b2e33', 'stroke-width': 1.5 }, g);
+    el('circle', { cx: x, cy: y, r: 2.5, fill: '#e8ebef' }, g);
+  };
+
+  function drawRack(g, unit) {
+    const { x0, x1, y0, h } = RACK;
+    el('rect', { x: x0, y: y0, width: x1 - x0, height: h, rx: 4, fill: '#1f2226', stroke: '#5a5e66', 'stroke-width': 2 }, g);
+    for (const x of [x0 + 24, x1 - 24]) {
+      for (const y of [y0 + 26, y0 + h - 26]) el('rect', { x: x - 11, y: y - 6, width: 22, height: 12, rx: 6, fill: '#0f1113', stroke: '#5a5e66' }, g);
+    }
+    const ports = distPorts(unit);
+    const xs = Object.values(ports).map((p) => p.x);
+    const lo = Math.min(...xs) - 30;
+    const hi = Math.max(...xs) + 30;
+    if (unit.startsWith('spl')) {
+      // blue strip for side A, green for side B, black block around the inputs
+      el('rect', { x: lo, y: ROW.top - 23, width: hi - lo, height: 46, fill: '#2f6db5', opacity: 0.45 }, g);
+      el('rect', { x: lo, y: ROW.bottom - 23, width: hi - lo, height: 46, fill: '#3d9a4a', opacity: 0.45 }, g);
+      el('rect', { x: 690, y: y0 + 6, width: 95, height: h - 12, rx: 6, fill: '#0b0c0e', stroke: '#8a9099' }, g);
+      text(g, 737, y0 + 62, 'IN', { 'font-size': 11, 'font-weight': 800, fill: '#e8ebef' });
+      text(g, hi + 14, ROW.top + 4, 'A', { 'font-size': 14, 'font-weight': 800, fill: '#e8ebef' });
+      text(g, hi + 14, ROW.bottom + 4, 'B', { 'font-size': 14, 'font-weight': 800, fill: '#e8ebef' });
+      el('rect', { x: 118, y: y0 + 22, width: 34, height: 26, rx: 3, fill: '#0b0c0e', stroke: '#8a9099' }, g); // Ethernet
+      el('circle', { cx: 198, cy: y0 + 60, r: 20, fill: '#2b2e33', stroke: '#8a9099', 'stroke-width': 2 }, g); // DC XLR
+    } else {
+      const two = unit === 'mat288';
+      if (two) {
+        el('rect', { x: lo, y: ROW.top - 23, width: hi - lo, height: 46, fill: '#3d9a4a', opacity: 0.4 }, g);
+        el('rect', { x: lo, y: ROW.bottom - 23, width: hi - lo, height: 46, fill: '#2f6db5', opacity: 0.4 }, g);
+        // row letters at the left end; the right end is too close to the rack ear
+        text(g, lo - 14, ROW.top + 4, 'a', { 'font-size': 14, 'font-weight': 800, fill: '#e8ebef' });
+        text(g, lo - 14, ROW.bottom + 4, 'b', { 'font-size': 14, 'font-weight': 800, fill: '#e8ebef' });
+      } else {
+        el('rect', { x: lo, y: y0 + 8, width: hi - lo, height: 18, fill: '#3d9a4a', opacity: 0.5 }, g);
+        el('rect', { x: lo, y: y0 + h - 28, width: hi - lo, height: 20, fill: '#d6c84a', opacity: 0.85 }, g);
+      }
+      const outEnd = (two ? 764 : 740) + 30;
+      // a single row leaves room for OUT / IN headings above the sockets; two rows don't
+      if (!two) {
+        text(g, (lo + outEnd) / 2, y0 + 21, 'OUT', { 'font-size': 11, 'font-weight': 800, fill: '#e8ebef' });
+        text(g, (outEnd + hi) / 2, y0 + 21, 'IN', { 'font-size': 11, 'font-weight': 800, fill: '#e8ebef' });
+      }
+      el('line', { x1: outEnd, x2: outEnd, y1: y0 + 8, y2: y0 + h - 8, stroke: '#8a9099', 'stroke-width': 1.5 }, g);
+      el('rect', { x: 118, y: y0 + 30, width: 52, height: 58, rx: 4, fill: '#0b0c0e', stroke: '#8a9099' }, g); // AC inlet
+      el('circle', { cx: two ? 357 : 400, cy: y0 + 60, r: 18, fill: '#2b2e33', stroke: '#8a9099', 'stroke-width': 2 }, g); // DC XLR
+      el('rect', { x: two ? 474 : 455, y: y0 + 40, width: 32, height: 26, rx: 3, fill: '#0b0c0e', stroke: '#8a9099' }, g); // Ethernet
+    }
+    for (const p of Object.values(ports)) {
+      bncSocket(g, p.x, p.y);
+      const labelY = unit.startsWith('spl') || unit === 'mat288' ? (p.y === ROW.top ? ROW.top + 28 : ROW.bottom - 21) : y0 + h - 13;
+      text(g, p.x, labelY, p.text, { 'font-size': 10, 'font-weight': 700, fill: unit === 'mat244' || unit.startsWith('mat244') ? '#1b1f24' : '#e8ebef' });
+    }
+    text(g, x0 + 70, y0 + h - 8, ({ spl2216: 'SPL2216', spl2208: 'SPL2208', mat288: 'MAT288' })[unit] ?? 'MAT244', { 'font-size': 11, 'font-weight': 700, fill: '#8a9099' });
+    return ports;
+  }
+
+  function drawDist(kind) {
+    distLayer.replaceChildren();
+    nToBnc(distLayer, 918);
+    nToBnc(distLayer, 1240);
+    if (kind === 'leads-barrel') {
+      feed(distLayer, 'M918 646 L918 700 C918 790 990 822 1058 822');
+      feed(distLayer, 'M1240 646 L1240 700 C1240 790 1168 822 1100 822');
+      el('rect', { x: 1056, y: 812, width: 46, height: 20, rx: 4, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 1.5 }, distLayer);
+      text(distLayer, 1079, 860, 'GEN lead and RF lead joined by a BNC barrel', { 'font-size': 14, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+      plug(distLayer, 918);
+      plug(distLayer, 1240);
+      return;
+    }
+    // 'dist:<unit>' or 'dist:<unit>:<gen port>:<rf port>'
+    const [, unit, gen, rf] = kind.split(':');
+    const ports = drawRack(distLayer, unit);
+    text(distLayer, 710, RACK.y0 + RACK.h + 26, 'Rear panel', { 'font-size': 12, fill: 'currentColor', class: 'cable-label' });
+    if (gen && rf && ports[gen] && ports[rf]) {
+      for (const [id, x0, colour, name] of [[gen, 918, '#3fe08c', 'GEN'], [rf, 1240, '#ff8a00', 'RF']]) {
+        const p = ports[id];
+        lead(distLayer, x0, p.x, p.y);
+        el('circle', { cx: p.x, cy: p.y, r: 12, fill: '#b9bec5', stroke: '#444', 'stroke-width': 1.5 }, distLayer); // plug
+        el('circle', { cx: p.x, cy: p.y, r: 24, fill: 'none', stroke: colour, 'stroke-width': 4, filter: 'url(#glow)' }, distLayer);
+        text(distLayer, x0 + (name === 'GEN' ? -52 : 52), 712, `${name} lead`, { 'font-size': 13, 'font-weight': 700, fill: colour });
+      }
+      text(distLayer, 710, 885, `${portName(gen)}  →  ${portName(rf)}`, { 'font-size': 18, 'font-weight': 800, fill: 'currentColor', class: 'cable-label' });
+    }
+    plug(distLayer, 918);
+    plug(distLayer, 1240);
+  }
+
   // --- state rendering ------------------------------------------------------
 
   let view = { startHz: 0, stopHz: 1.5e9, refDbm: 0, normalized: false, refPosPct: 100 };
@@ -649,11 +779,14 @@ export function createPanel(host) {
       t2.textContent = `${db >= 0 ? ' ' : ''}${db.toFixed(2)} ${unit}`;
     },
 
-    /** 'none' | 'jumper' | 'jumper-atten' | 'dut' | 'bridge-open' | 'bridge-load' | 'bridge-cable' | 'bridge-antenna' | 'bridge-dipole' | 'bridge-helical[:tube|stl|ts|dome|radome]' | 'bridge-atten' */
+    /** 'none' | 'jumper' | 'jumper-atten' | 'dut' | 'bridge-open' | 'bridge-load' | 'bridge-cable' | 'bridge-antenna' | 'bridge-dipole' | 'bridge-helical[:tube|stl|ts|dome|radome]' | 'bridge-atten' | 'leads-barrel' | 'dist:<unit>[:<gen port>:<rf port>]' */
     setConnection(kind) {
       const show = (node, on) => node.setAttribute('visibility', on ? 'visible' : 'hidden');
       // the bridge and what hangs off it need room below the analyzer
-      svg.setAttribute('viewBox', kind === 'bridge-antenna' || kind === 'bridge-dipole' || kind.startsWith('bridge-helical') ? '0 0 1420 1090' : kind.startsWith('bridge') ? '0 0 1420 1015' : '0 0 1420 860');
+      const isDist = kind === 'leads-barrel' || kind.startsWith('dist:');
+      svg.setAttribute('viewBox', isDist || kind === 'bridge-antenna' || kind === 'bridge-dipole' || kind.startsWith('bridge-helical') ? '0 0 1420 1090' : kind.startsWith('bridge') ? '0 0 1420 1015' : '0 0 1420 860');
+      show(distLayer, isDist);
+      if (isDist) drawDist(kind);
       show(jumper, kind === 'jumper');
       show(atten, kind === 'jumper-atten');
       show(dut, kind === 'dut');
