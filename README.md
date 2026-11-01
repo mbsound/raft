@@ -5,6 +5,39 @@ walks a tech through each test step by step. It shows on a drawing of the
 analyzer which keys a person would press, and it tells the tech when to
 connect or swap a cable.
 
+## Screenshots
+
+All taken in Demo mode, which runs every test against a simulated analyzer.
+
+**Cable Line-Loss, normalizing.** The drawing presses each key as the app
+sends the command: here it's typing the start frequency. The strip at the
+bottom lists every key press in the step.
+
+![Cable Line-Loss normalizing, with the 4 key lit and the Start Freq entry on the analyzer screen](docs/screenshots/line-loss-normalizing.png)
+
+**Cable Line-Loss result.** The figure to write on the cable, the trace and
+marker on the analyzer, the cable under test in place of the jumper, and the
+loss across the three bands.
+
+![Cable Line-Loss result of -1.0 dB with the loss plot](docs/screenshots/line-loss-result.png)
+
+**Cable VSWR through the VB1032 bridge.** The bridge hangs off GEN OUTPUT and
+RF INPUT, with the cable and its 50 Ω load on the DUT port. The headline is
+the worst-case VSWR, plotted against the Good and Usable limits.
+
+![Cable VSWR result of 1.29:1 with the VB1032 bridge drawn under the analyzer](docs/screenshots/cable-vswr-result.png)
+
+**Passive Helical Antenna VSWR.** The helical stands on a mic stand, fed from
+the bridge. It's judged on its average VSWR across its rated range, with the
+best and worst frequencies marked.
+
+![Helical antenna VSWR result of 1.34:1, Pass](docs/screenshots/helical-result.png)
+
+**The drawing follows the model picked**, so a tech can check that the
+antenna in front of them matches:
+
+![The five helical antenna drawings: PWS HA-8089, S8091 Domed, S4540 TS, Sennheiser A 5000-CP and PWS HA-8241](docs/screenshots/helical-models.png)
+
 ## Running it
 
 You need **Node.js 18 or newer** ([nodejs.org](https://nodejs.org), LTS
