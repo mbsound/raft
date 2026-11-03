@@ -131,11 +131,14 @@ function renderStatus() {
   renderSteps();
 }
 
+/** A step's fields; a function of state when they change as the step repeats (meter readings). */
+const fieldsOf = (step, state) => (typeof step.fields === 'function' ? step.fields(state) : step.fields ?? []);
+
 /** Copy what the tech has typed on the current step into run.form, so a re-render keeps it. */
 function captureFields() {
   const run = app.run;
   if (!run) return;
-  for (const f of run.test.steps[run.stepIdx]?.fields ?? []) {
+  for (const f of fieldsOf(run.test.steps[run.stepIdx] ?? {}, run.state)) {
     const el = document.getElementById(`f-${f.id}`);
     if (el) run.form[f.id] = el.value;
   }
@@ -259,7 +262,7 @@ const squash = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
 /** Every pick-list option a test offers, with its model part (before " · ") for matching. */
 const optionsOf = (test) =>
   test.steps
-    .flatMap((s) => s.fields ?? [])
+    .flatMap((s) => (Array.isArray(s.fields) ? s.fields : []))
     .filter((f) => f.type === 'select')
     .flatMap((f) => f.options.filter(([value]) => value !== '').map(([value, label]) => ({ field: f.id, value, model: label.split(' · ')[0] })));
 const gearOf = (test) => optionsOf(test).map((o) => o.model);
@@ -506,7 +509,7 @@ async function runStep() {
   }
 
   // read the step's fields before they re-render
-  for (const f of step.fields ?? []) run.form[f.id] = document.getElementById(`f-${f.id}`)?.value ?? '';
+  for (const f of fieldsOf(step, run.state)) run.form[f.id] = document.getElementById(`f-${f.id}`)?.value ?? '';
   run.busy = true;
   run.error = null;
   ctxLog(`— ${titleCase(step.title)} —`, 'head');
@@ -607,7 +610,7 @@ function renderSteps() {
     ${step.intro ? `<div class="prose">${val(step.intro)}</div>` : ''}
     ${step.action ? `<div class="callout"><div class="callout-title">Your part</div>${val(step.action)}</div>` : ''}
     ${result?.details ?? ''}
-    ${(step.fields ?? [])
+    ${fieldsOf(step, run.state)
       .map((f) => {
         const v = esc(run.form[f.id] ?? '');
         const input =
@@ -630,7 +633,7 @@ function renderSteps() {
   // a secondary button can depend on state ("Back one port" only once there is one to go back to)
   const secondary = typeof step.secondary === 'function' ? step.secondary(run.state) : step.secondary;
   const needsHw = !!step.run;
-  const label = run.busy ? 'Working…' : run.error ? 'Try again' : step.button ?? 'Next';
+  const label = run.busy ? 'Working…' : run.error ? 'Try again' : (typeof step.button === 'function' ? step.button(run.state) : step.button) ?? 'Next';
   footer.innerHTML = `
     ${!ready && needsHw ? '<div class="footer-hint">Connect to an analyzer (top bar) or turn on Demo mode.</div>' : ''}
     <div class="footer-buttons">
@@ -639,7 +642,7 @@ function renderSteps() {
     </div>`;
   $('#primary').addEventListener('click', runStep);
   if (typeof step.connection === 'function') {
-    for (const f of step.fields ?? []) {
+    for (const f of fieldsOf(step, run.state)) {
       document.getElementById(`f-${f.id}`)?.addEventListener('change', (e) => {
         run.form[f.id] = e.target.value;
         setConnection(step.connection(run.form, run.state));

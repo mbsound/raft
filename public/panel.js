@@ -533,8 +533,8 @@ export function createPanel(host) {
       }
     } else {
       const rows = unit === 'mat288' ? [['a', ROW.top], ['b', ROW.bottom]] : [['', ROW.single]];
-      const outX = unit === 'mat288' ? [601, 655, 710, 764] : [545, 607, 676, 740];
-      const inX = unit === 'mat288' ? [812, 879, 946, 1013, 1080, 1147, 1214, 1281] : [810, 874, 944, 1008, 1083, 1148, 1212, 1276];
+      const outX = unit === 'mat288' ? [559, 623, 684, 748] : [545, 607, 676, 740];
+      const inX = unit === 'mat288' ? [810, 873, 936, 999, 1063, 1126, 1191, 1258] : [810, 874, 944, 1008, 1083, 1148, 1212, 1276];
       for (const [row, y] of rows) {
         ['W', 'X', 'Y', 'Z'].forEach((o, i) => (ports[`out-${o}${row}`] = { x: outX[i], y, text: o }));
         inX.forEach((x, i) => (ports[`in-${8 - i}${row}`] = { x, y, text: String(8 - i) }));
@@ -574,8 +574,9 @@ export function createPanel(host) {
     } else {
       const two = unit === 'mat288';
       if (two) {
-        el('rect', { x: lo, y: ROW.top - 23, width: hi - lo, height: 46, fill: '#3d9a4a', opacity: 0.4 }, g);
-        el('rect', { x: lo, y: ROW.bottom - 23, width: hi - lo, height: 46, fill: '#2f6db5', opacity: 0.4 }, g);
+        // rear photo: row a on blue, row b on green
+        el('rect', { x: lo, y: ROW.top - 23, width: hi - lo, height: 46, fill: '#2f6db5', opacity: 0.45 }, g);
+        el('rect', { x: lo, y: ROW.bottom - 23, width: hi - lo, height: 46, fill: '#3d9a4a', opacity: 0.45 }, g);
         // row letters at the left end; the right end is too close to the rack ear
         text(g, lo - 14, ROW.top + 4, 'a', { 'font-size': 14, 'font-weight': 800, fill: '#e8ebef' });
         text(g, lo - 14, ROW.bottom + 4, 'b', { 'font-size': 14, 'font-weight': 800, fill: '#e8ebef' });
@@ -583,21 +584,42 @@ export function createPanel(host) {
         el('rect', { x: lo, y: y0 + 8, width: hi - lo, height: 18, fill: '#3d9a4a', opacity: 0.5 }, g);
         el('rect', { x: lo, y: y0 + h - 28, width: hi - lo, height: 20, fill: '#d6c84a', opacity: 0.85 }, g);
       }
-      const outEnd = (two ? 764 : 740) + 30;
+      const outEnd = two ? 779 : 770;
       // a single row leaves room for OUT / IN headings above the sockets; two rows don't
       if (!two) {
         text(g, (lo + outEnd) / 2, y0 + 21, 'OUT', { 'font-size': 11, 'font-weight': 800, fill: '#e8ebef' });
         text(g, (outEnd + hi) / 2, y0 + 21, 'IN', { 'font-size': 11, 'font-weight': 800, fill: '#e8ebef' });
       }
       el('line', { x1: outEnd, x2: outEnd, y1: y0 + 8, y2: y0 + h - 8, stroke: '#8a9099', 'stroke-width': 1.5 }, g);
-      el('rect', { x: 118, y: y0 + 30, width: 52, height: 58, rx: 4, fill: '#0b0c0e', stroke: '#8a9099' }, g); // AC inlet
-      el('circle', { cx: two ? 357 : 400, cy: y0 + 60, r: 18, fill: '#2b2e33', stroke: '#8a9099', 'stroke-width': 2 }, g); // DC XLR
-      el('rect', { x: two ? 474 : 455, y: y0 + 40, width: 32, height: 26, rx: 3, fill: '#0b0c0e', stroke: '#8a9099' }, g); // Ethernet
+      el('rect', { x: two ? 145 : 118, y: y0 + 30, width: two ? 92 : 52, height: 58, rx: 4, fill: '#0b0c0e', stroke: '#8a9099' }, g); // AC inlet
+      el('circle', { cx: two ? 352 : 400, cy: y0 + 60, r: two ? 26 : 18, fill: '#2b2e33', stroke: '#8a9099', 'stroke-width': 2 }, g); // DC XLR
+      el('rect', { x: two ? 462 : 455, y: y0 + 18, width: two ? 44 : 32, height: 34, rx: 3, fill: '#0b0c0e', stroke: '#8a9099' }, g); // Ethernet
+      if (two) {
+        // the 4:2 pairs as marked on the panel: W X with inputs 1–4 in yellow, Y Z with inputs 5–8 in red
+        for (const y of [ROW.top, ROW.bottom]) {
+          for (const [x, fill, ink] of [[591, '#e2c62a', '#1b1f24'], [716, '#d0342c', '#fff']]) {
+            el('rect', { x: x - 13, y: y - 8, width: 26, height: 16, rx: 2, fill }, g);
+            text(g, x, y + 4, '4:2', { 'font-size': 10, 'font-weight': 800, fill: ink });
+          }
+        }
+        text(g, 654, ROW.top + 28, 'OUT', { 'font-size': 10, 'font-weight': 800, fill: '#e8ebef' });
+        text(g, 1031, ROW.top + 28, 'IN', { 'font-size': 10, 'font-weight': 800, fill: '#e8ebef' });
+      }
     }
-    for (const p of Object.values(ports)) {
+    for (const [id, p] of Object.entries(ports)) {
+      if (unit === 'mat288') {
+        const yellow = /^out-[WX]/.test(id) || /^in-[1-4]/.test(id);
+        el('circle', { cx: p.x, cy: p.y, r: 21, fill: 'none', stroke: yellow ? '#e2c62a' : '#d0342c', 'stroke-width': 3.5 }, g);
+      }
+      // X is the 8→1 output, boxed on the panel
+      if (!unit.startsWith('spl') && /^out-X/.test(id) && p.y !== ROW.bottom) {
+        const by = unit === 'mat288' ? ROW.top + 16 : y0 + h - 25;
+        el('rect', { x: p.x - 9, y: by, width: 18, height: 16, rx: 2, fill: '#fff', stroke: '#1b1f24', 'stroke-width': 1.5 }, g);
+      }
       bncSocket(g, p.x, p.y);
       const labelY = unit.startsWith('spl') || unit === 'mat288' ? (p.y === ROW.top ? ROW.top + 28 : ROW.bottom - 21) : y0 + h - 13;
-      text(g, p.x, labelY, p.text, { 'font-size': 10, 'font-weight': 700, fill: unit === 'mat244' || unit.startsWith('mat244') ? '#1b1f24' : '#e8ebef' });
+      const boxed = !unit.startsWith('spl') && /^out-X/.test(id);
+      text(g, p.x, labelY, p.text, { 'font-size': 10, 'font-weight': 700, fill: unit.startsWith('mat244') || boxed ? '#1b1f24' : '#e8ebef' });
     }
     text(g, x0 + 70, y0 + h - 8, ({ spl2216: 'SPL2216', spl2208: 'SPL2208', mat288: 'MAT288' })[unit] ?? 'MAT244', { 'font-size': 11, 'font-weight': 700, fill: '#8a9099' });
     return ports;
@@ -617,10 +639,14 @@ export function createPanel(host) {
       return;
     }
     // 'dist:<unit>' or 'dist:<unit>:<gen port>:<rf port>'
-    const [, unit, gen, rf] = kind.split(':');
+    const [, unit, gen, rf, mode] = kind.split(':');
     const ports = drawRack(distLayer, unit);
     text(distLayer, 710, RACK.y0 + RACK.h + 26, 'Rear panel', { 'font-size': 12, fill: 'currentColor', class: 'cable-label' });
-    if (gen && rf && ports[gen] && ports[rf]) {
+    if (gen && rf === 'meter' && ports[gen]) {
+      // a bias reading: the leads are off, a multimeter goes on this socket
+      el('circle', { cx: ports[gen].x, cy: ports[gen].y, r: 24, fill: 'none', stroke: '#3fa7ff', 'stroke-width': 4, filter: 'url(#glow)' }, distLayer);
+      text(distLayer, 710, 885, `Multimeter on ${portName(gen)}`, { 'font-size': 18, 'font-weight': 800, fill: 'currentColor', class: 'cable-label' });
+    } else if (gen && rf && ports[gen] && ports[rf]) {
       for (const [id, x0, colour, name] of [[gen, 918, '#3fe08c', 'GEN'], [rf, 1240, '#ff8a00', 'RF']]) {
         const p = ports[id];
         lead(distLayer, x0, p.x, p.y);
@@ -628,7 +654,7 @@ export function createPanel(host) {
         el('circle', { cx: p.x, cy: p.y, r: 24, fill: 'none', stroke: colour, 'stroke-width': 4, filter: 'url(#glow)' }, distLayer);
         text(distLayer, x0 + (name === 'GEN' ? -52 : 52), 712, `${name} lead`, { 'font-size': 13, 'font-weight': 700, fill: colour });
       }
-      text(distLayer, 710, 885, `${portName(gen)}  →  ${portName(rf)}`, { 'font-size': 18, 'font-weight': 800, fill: 'currentColor', class: 'cable-label' });
+      text(distLayer, 710, 885, `${portName(gen)}  →  ${portName(rf)}${mode ? `  (${mode})` : ''}`, { 'font-size': 18, 'font-weight': 800, fill: 'currentColor', class: 'cable-label' });
     }
     plug(distLayer, 918);
     plug(distLayer, 1240);

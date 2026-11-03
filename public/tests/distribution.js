@@ -7,17 +7,26 @@
 //                    trips at −20 dBm in (−10 dBm in the quick guide's text).
 //   MAT244           8:4 matrix 0 dB, 8:1 and 4:2 7 dB; top frequency by
 //                    version: 840 (MAT244), 960 (_X), 1260 MHz (_X1).
-//   MAT288           8:4 matrix 0 dB, 8:1 and 2×4:2 6 dB; 150–1160 MHz.
-// The MATs are tested in 8:4, where every input reaches every output through
-// every amplifier (MAT244 manual, RF matrix diagrams), so one routing covers
-// all the ports.
+//   MAT288           8:4 matrix 0 dB, 8:1 and 2×4:2 6 dB (specification table; its
+//                    brief description says 7 dB for 8:1); 150–1160 MHz.
+// The MATs go through 8:4 first, where every input reaches every output, so
+// that routing covers all the sockets. 8:1 and 4:2 then get two readings each:
+// they run through switch positions 8:4 never uses (8:1 goes straight to X
+// past the splitters; 4:2 skips the combiner), so a fault there would not show.
 //
 // The generator runs at −30 dBm, well under the SPL's overload threshold. The
 // two test leads are normalized joined by a BNC barrel, so both cancel out.
-// The verdict uses 470–960 MHz (the range the shop uses them in), capped at the
-// unit's own top frequency: average gain within ±1.5 dB of the rating passes,
-// ±2.5 dB is Check. A port more than 1 dB off the unit's other ports is also a
-// Check: one weak output on a splitter matters even when it's inside the limit.
+// Every unit is swept 150–1160 MHz. The verdict stops at 960 MHz, the top of the
+// US STL band the shop works in, and stays inside the unit's own rated range:
+// average gain within ±1.5 dB of the rating passes, ±2.5 dB is Check. Above 960
+// MHz the gain is reported but does not count. A port more than 1 dB off the
+// unit's other ports is also a Check: one weak output on a splitter matters even
+// when it's inside the limit.
+//
+// SPL buttons get tested too. Input buttons and the lock show up in the signal: an
+// input switched off must drop at least 20 dB, and a locked unit must ignore a
+// press. Bias can't: the analyzer measures RF only and its inputs ignore DC, so
+// each bias button is a multimeter reading typed in, on (+12 V) and off.
 
 import {
   mean, escHtml, titleCase, traceAt,
@@ -26,46 +35,101 @@ import {
 } from './common.js';
 
 const TEST_ID = 'antenna-distribution';
-const SPAN = { startHz: 400e6, stopHz: 1000e6 };
-const SHOP = { id: 'shop', name: '470–960', lo: 470, hi: 960 };
+const SPAN = { startHz: 150e6, stopHz: 1160e6 };
+const SWEEP = { id: 'sweep', name: '150–1160', lo: 150, hi: 1160 };
+const JUDGED_TOP = 960;
 const TG_DBM = -30;
 const PASS_DB = 1.5;
 const CHECK_DB = 2.5;
 const BALANCE_DB = 1.0;
+// no figures in the manuals for these; the shop's limits
+const INPUT_OFF_DROP_DB = 20;
+const BIAS_ON_V = { lo: 11, hi: 13 };
+const BIAS_OFF_MAX_V = 1;
 
 /** The units, as the shop names them. `top` is the unit's highest rated frequency. */
 export const UNITS = [
-  { id: 'spl2216', label: 'Wisycom SPL2216 · 16+16 outputs', model: 'SPL2216', family: 'spl', outputs: 16, top: 1260 },
-  { id: 'spl2208', label: 'Wisycom SPL2208 · 8+8 outputs', model: 'SPL2208', family: 'spl', outputs: 8, top: 1260 },
-  { id: 'mat244', label: 'Wisycom MAT244 · 150–840 MHz', model: 'MAT244', family: 'mat244', top: 840 },
-  { id: 'mat244-x', label: 'Wisycom MAT244_X · 150–960 MHz', model: 'MAT244_X', family: 'mat244', top: 960 },
-  { id: 'mat244-x1', label: 'Wisycom MAT244_X1 · 150–1260 MHz', model: 'MAT244_X1', family: 'mat244', top: 1260 },
-  { id: 'mat288', label: 'Wisycom MAT288 · 150–1160 MHz', model: 'MAT288', family: 'mat288', top: 1160 },
+  { id: 'spl2216', label: 'Wisycom SPL2216 · 16+16 outputs', model: 'SPL2216', family: 'spl', outputs: 16, low: 170, top: 1260 },
+  { id: 'spl2208', label: 'Wisycom SPL2208 · 8+8 outputs', model: 'SPL2208', family: 'spl', outputs: 8, low: 170, top: 1260 },
+  { id: 'mat244', label: 'Wisycom MAT244 · 150–840 MHz', model: 'MAT244', family: 'mat244', low: 150, top: 840 },
+  { id: 'mat244-x', label: 'Wisycom MAT244_X · 150–960 MHz', model: 'MAT244_X', family: 'mat244', low: 150, top: 960 },
+  { id: 'mat244-x1', label: 'Wisycom MAT244_X1 · 150–1260 MHz', model: 'MAT244_X1', family: 'mat244', low: 150, top: 1260 },
+  { id: 'mat288', label: 'Wisycom MAT288 · 150–1160 MHz', model: 'MAT288', family: 'mat288', low: 150, top: 1160 },
 ];
 const unitOf = (id) => UNITS.find((u) => u.id === id) ?? UNITS[0];
-const rangeOf = (u) => ({ ...SHOP, hi: Math.min(SHOP.hi, u.top), name: `470–${Math.min(SHOP.hi, u.top)}` });
+/** What the verdict covers: the unit's rated range, up to 960 MHz. */
+const rangeOf = (u) => {
+  const lo = Math.max(SWEEP.lo, u.low);
+  const hi = Math.min(JUDGED_TOP, u.top);
+  return { id: 'judged', name: `${lo}–${hi}`, lo, hi };
+};
+/** The rest of the sweep the unit is rated for, reported but not judged; null if none. */
+const aboveOf = (u) => {
+  const hi = Math.min(SWEEP.hi, u.top);
+  return hi > JUDGED_TOP ? { lo: JUDGED_TOP, hi } : null;
+};
+
+/** Every front-panel button on an SPL: inputs off, the lock, then bias by meter. */
+function addSplButtons(plan) {
+  const inputs = ['1A', '2A', '1B', '2B'];
+  let backOn = '';
+  for (const name of inputs) {
+    const rf = `out-${name[1]}1`;
+    plan.push({
+      kind: 'input-off', button: `INPUT ${name}`, tag: `${name} OFF`, gen: `in-${name}`, genLabel: `IN ${name}`, rf, rfLabel: `OUT ${name[1]}1`, rated: 5,
+      before: `${backOn}Press the <b>ANTENNA INPUT ${name}</b> button <b>off</b> (its light goes out).`,
+    });
+    backOn = `Press ${name} back <b>on</b>. `;
+  }
+  plan.push({
+    kind: 'lock', button: 'LOCK', tag: 'LOCKED', gen: 'in-1A', genLabel: 'IN 1A', rf: 'out-A1', rfLabel: 'OUT A1', rated: 5,
+    before: `${backOn}Press <b>LOCK</b> (its light turns orange), then press the <b>ANTENNA INPUT 1A</b> button once. It should do nothing.`,
+  });
+  let first = `Press and hold <b>LOCK</b> until its light goes out. Take <b>both leads</b> off the unit. `;
+  for (const name of inputs) {
+    plan.push({
+      kind: 'bias', button: `BIAS ${name}`, gen: `in-${name}`, genLabel: `IN ${name}`, rf: 'meter', rfLabel: 'meter',
+      before: `${first}Set a multimeter to <b>DC volts</b> and put its probes on <b>IN ${name}</b>: red on the centre pin, black on the outer shell.`,
+    });
+    first = '';
+  }
+}
 
 /**
  * Every port once, ordered so the leads move as little as possible: the GEN
  * lead stays on one input while the RF lead walks the outputs. Port ids are
  * what the panel drawing uses ('in-1A', 'out-A3', 'casc-A', 'in-3', 'out-W', 'in-3a', 'out-Wa').
+ * `mode` marks a MAT reading taken in another routing, after the 8→4 pass.
  */
 export function planFor(u) {
   const plan = [];
-  const add = (gen, genLabel, rf, rfLabel, rated, kind = 'out') => plan.push({ gen, genLabel, rf, rfLabel, rated, kind });
+  const add = (gen, genLabel, rf, rfLabel, rated, kind = 'out', mode = null) => plan.push({ gen, genLabel, rf, rfLabel, rated, kind, mode });
   if (u.family === 'spl') {
     for (const side of ['A', 'B']) {
       for (let n = 1; n <= u.outputs; n++) add(`in-1${side}`, `IN 1${side}`, `out-${side}${n}`, `OUT ${side}${n}`, 5);
       add(`in-1${side}`, `IN 1${side}`, `casc-${side}`, `CASCADE ${side}`, 1.5, 'cascade');
       add(`in-2${side}`, `IN 2${side}`, `out-${side}1`, `OUT ${side}1`, 5);
     }
+    addSplButtons(plan);
   } else if (u.family === 'mat244') {
     for (const o of ['W', 'X', 'Y', 'Z']) add('in-1', 'IN 1', `out-${o}`, `OUT ${o}`, 0);
     for (let n = 2; n <= 8; n++) add(`in-${n}`, `IN ${n}`, 'out-W', 'OUT W', 0);
+    add('in-1', 'IN 1', 'out-X', 'OUT X', 7, 'routing', '8→1');
+    add('in-5', 'IN 5', 'out-X', 'OUT X', 7, 'routing', '8→1');
+    add('in-1', 'IN 1', 'out-W', 'OUT W', 7, 'routing', '4→2');
+    add('in-5', 'IN 5', 'out-Y', 'OUT Y', 7, 'routing', '4→2');
   } else {
     for (const row of ['a', 'b']) {
       for (const o of ['W', 'X', 'Y', 'Z']) add(`in-1${row}`, `IN 1${row}`, `out-${o}${row}`, `OUT ${o}${row}`, 0);
       for (let n = 2; n <= 8; n++) add(`in-${n}${row}`, `IN ${n}${row}`, `out-W${row}`, `OUT W${row}`, 0);
+    }
+    for (const row of ['a', 'b']) {
+      add(`in-1${row}`, `IN 1${row}`, `out-X${row}`, `OUT X${row}`, 6, 'routing', '8→1');
+      add(`in-5${row}`, `IN 5${row}`, `out-X${row}`, `OUT X${row}`, 6, 'routing', '8→1');
+    }
+    for (const row of ['a', 'b']) {
+      add(`in-1${row}`, `IN 1${row}`, `out-W${row}`, `OUT W${row}`, 6, 'routing', '2×4→2');
+      add(`in-5${row}`, `IN 5${row}`, `out-Y${row}`, `OUT Y${row}`, 6, 'routing', '2×4→2');
     }
   }
   return plan;
@@ -84,16 +148,22 @@ const verdictFor = (dev) => VERDICTS.find((v) => Math.abs(dev) <= v.max);
 const worse = (a, b) => (RANK[b.label] > RANK[a.label] ? b : a);
 
 /** Gain across the judged range of one port's normalized sweep. */
-function analyzePort(trace, range) {
+function analyzePort(trace, range, above) {
   const pts = [];
   for (let f = range.lo; f <= range.hi; f++) pts.push({ mhz: f, db: traceAt(trace, f) });
   const lowest = pts.reduce((a, b) => (b.db < a.db ? b : a));
   const highest = pts.reduce((a, b) => (b.db > a.db ? b : a));
-  return { average: mean(pts.map((p) => p.db)), lowest, highest, flatness: highest.db - lowest.db };
+  let aboveAverage = null;
+  if (above) {
+    const up = [];
+    for (let f = above.lo + 1; f <= above.hi; f++) up.push(traceAt(trace, f));
+    aboveAverage = mean(up);
+  }
+  return { average: mean(pts.map((p) => p.db)), lowest, highest, flatness: highest.db - lowest.db, aboveAverage };
 }
 
 /** The unit's verdict from its ports, including the balance check across outputs. */
-export function summarize(u, ports) {
+export function summarize(u, ports, buttons = []) {
   const outs = ports.filter((p) => p.kind === 'out' && !p.skipped);
   const sorted = outs.map((p) => p.average).sort((a, b) => a - b);
   const median = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
@@ -102,7 +172,7 @@ export function summarize(u, ports) {
     p.verdict = verdictFor(p.dev);
     if (p.offBalance !== null && p.verdict.label === 'Pass') p.verdict = VERDICTS[1];
   }
-  const verdict = ports.map((p) => p.verdict).reduce(worse, VERDICTS[0]);
+  const verdict = [...ports, ...buttons].map((p) => p.verdict).reduce(worse, VERDICTS[0]);
   const count = (label) => ports.filter((p) => p.verdict.label === label).length;
   const worst = ports.reduce((a, b) => (Math.abs(b.dev) > Math.abs(a.dev) ? b : a));
   return {
@@ -110,6 +180,7 @@ export function summarize(u, ports) {
     pass: count('Pass'),
     check: count('Check'),
     fail: count('Fail'),
+    buttonsFailed: buttons.filter((b) => b.verdict.label !== 'Pass').length,
     outputAverage: outs.length ? mean(outs.map((p) => p.average)) : NaN,
     lowest: outs.reduce((a, b) => (b.average < a.average ? b : a), outs[0]),
     highest: outs.reduce((a, b) => (b.average > a.average ? b : a), outs[0]),
@@ -118,7 +189,7 @@ export function summarize(u, ports) {
   };
 }
 
-const pathName = (p) => `${p.genLabel} → ${p.rfLabel}`;
+const pathName = (p) => `${p.genLabel} → ${p.rfLabel}${p.mode ? ` (${p.mode})` : ''}`;
 
 // --- presentation -----------------------------------------------------------
 
@@ -133,6 +204,8 @@ function summaryRow(m) {
     ports_pass: s.pass,
     ports_check: s.check,
     ports_fail: s.fail,
+    buttons_tested: m.buttons.length,
+    buttons_failed: s.buttonsFailed,
     output_gain_avg_db: +s.outputAverage.toFixed(2),
     output_gain_low_db: +s.lowest.average.toFixed(2),
     output_gain_low_path: pathName(s.lowest),
@@ -146,8 +219,9 @@ function summaryRow(m) {
   };
 }
 
-const portRow = (p) => ({
+const portRow = Object.assign((p) => ({
   path: pathName(p),
+  routing: p.mode ?? '',
   rated_db: p.rated,
   gain_db: +p.average.toFixed(2),
   vs_rated_db: +p.dev.toFixed(2),
@@ -156,18 +230,29 @@ const portRow = (p) => ({
   high_db: +p.highest.db.toFixed(2),
   high_mhz: p.highest.mhz,
   flatness_db: +p.flatness.toFixed(2),
+  above_960_db: p.aboveAverage === null ? '' : +p.aboveAverage.toFixed(2),
   off_balance_db: p.offBalance === null ? '' : +p.offBalance.toFixed(2),
   verdict: p.verdict.label,
+}), {
+  // the columns, so a button's row can line up with the ports'
+  shape: { path: 0, routing: 0, rated_db: 0, gain_db: 0, vs_rated_db: 0, low_db: 0, low_mhz: 0, high_db: 0, high_mhz: 0, flatness_db: 0, above_960_db: 0, off_balance_db: 0, verdict: 0 },
+});
+
+const buttonRow = (b) => ({
+  ...Object.fromEntries(Object.keys(portRow.shape).map((k) => [k, ''])),
+  path: `${b.button}: ${b.reading} (should be ${b.expected})`,
+  verdict: b.verdict.label,
 });
 
 function verdictNote(m) {
   const s = m.summary;
   const n = m.ports.length;
-  if (s.verdict.label === 'Pass') return `All ${n} ports within ±${PASS_DB} dB of the rated gain, and the outputs agree with each other.`;
+  if (s.verdict.label === 'Pass') return `All ${n} ports within ±${PASS_DB} dB of the rated gain, and the outputs agree with each other.${m.buttons.length ? ` All ${m.buttons.length} buttons work.` : ''}`;
   const parts = [];
   if (s.fail) parts.push(`${s.fail} port${s.fail === 1 ? '' : 's'} more than ±${CHECK_DB} dB off the rated gain`);
   if (s.check) parts.push(`${s.check} port${s.check === 1 ? '' : 's'} to check`);
-  return `${parts.join(', ')}. See the table below; re-seat the leads on those ports and measure them again before taking the unit out of service.`;
+  if (s.buttonsFailed) parts.push(`${s.buttonsFailed} button${s.buttonsFailed === 1 ? '' : 's'} not working`);
+  return `${parts.join(', ')}. See the tables below; re-seat the leads and measure again before taking the unit out of service.`;
 }
 
 function renderResult(state, history) {
@@ -180,7 +265,7 @@ function renderResult(state, history) {
     <div class="result-hero">
       <div class="result-label">Output Gain · ${escHtml(last.unit.model)}${last.cableId ? ` · ${escHtml(last.cableId)}` : ''}</div>
       <div class="result-value">${fmtGain(s.outputAverage).replace(' dB', '')}<span> dB</span></div>
-      <div class="result-sub">average of ${last.ports.filter((p) => p.kind === 'out').length} input-to-output paths${last.ports.some((p) => p.kind === 'cascade') ? ' (cascade shown in the table)' : ''} · rated ${fmtGain(last.ports.find((p) => p.kind === 'out').rated)} · across ${last.range.lo}–${last.range.hi} MHz</div>
+      <div class="result-sub">average of ${last.ports.filter((p) => p.kind === 'out').length} input-to-output paths${last.ports.some((p) => p.kind !== 'out') ? ' (the others are in the table)' : ''} · rated ${fmtGain(last.ports.find((p) => p.kind === 'out').rated)} · across ${last.range.lo}–${last.range.hi} MHz</div>
       <div class="result-extremes">
         <span class="best"><b>Lowest</b> ${fmtGain(s.lowest.average)} on ${escHtml(pathName(s.lowest))}</span>
         <span class="worst"><b>Highest</b> ${fmtGain(s.highest.average)} on ${escHtml(pathName(s.highest))}</span>
@@ -194,12 +279,14 @@ function renderResult(state, history) {
   const w = s.worst;
   const top = Math.max(w.rated + CHECK_DB + 1, Math.ceil(w.highest.db + 0.5));
   const bottom = Math.min(w.rated - CHECK_DB - 1, Math.floor(w.lowest.db - 0.5));
+  const hasAbove = last.ports.some((p) => p.aboveAverage !== null);
   const rows = last.ports
     .map((p) => `<tr>
       <td>${escHtml(pathName(p))}</td>
       <td><b>${fmtGain(p.average)}</b></td>
       <td>${fmtDev(p.dev)}${p.offBalance !== null ? ` <small class="bad-text">(${fmtDev(p.offBalance)} vs others)</small>` : ''}</td>
       <td>${p.flatness.toFixed(1)}</td>
+      ${hasAbove ? `<td>${p.aboveAverage === null ? '—' : fmtGain(p.aboveAverage)}</td>` : ''}
       <td class="${p.verdict.tone === 'ok' ? 'ok-text' : 'bad-text'}">${escHtml(p.verdict.label)}</td></tr>`)
     .join('');
   const hist = history
@@ -212,8 +299,8 @@ function renderResult(state, history) {
       value: (f) => Math.max(bottom, Math.min(top, traceAt(w.trace, f))),
       bands: [last.range],
       edges: true,
-      fMin: 400,
-      fMax: 1000,
+      fMin: SWEEP.lo,
+      fMax: SWEEP.hi,
       yMin: bottom,
       yMax: top,
       yStep: top - bottom > 8 ? 2 : 1,
@@ -227,11 +314,16 @@ function renderResult(state, history) {
     })}
     <p class="fine">The plot shows the port furthest from its rating: ${escHtml(pathName(w))}.</p>
     <table class="data">
-      <thead><tr><th>Path</th><th>Gain</th><th>vs rated</th><th>Flatness</th><th>Verdict</th></tr></thead>
+      <thead><tr><th>Path</th><th>Gain</th><th>vs rated</th><th>Flatness</th>${hasAbove ? '<th>Above 960</th>' : ''}<th>Verdict</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
+    ${last.buttons.length
+      ? `<table class="data"><thead><tr><th>Button</th><th>Reading</th><th>Should be</th><th>Verdict</th></tr></thead><tbody>${last.buttons
+          .map((b) => `<tr><td>${escHtml(b.button)}</td><td><b>${escHtml(b.reading)}</b></td><td>${escHtml(b.expected)}</td><td class="${b.verdict.tone === 'ok' ? 'ok-text' : 'bad-text'}">${escHtml(b.verdict.label)}</td></tr>`)
+          .join('')}</tbody></table>`
+      : ''}
     <button class="btn small" data-action="ports">Download this unit's ports as CSV</button>
-    <p class="fine">Gain is the average across ${last.range.lo}–${last.range.hi} MHz. Pass is within ±${PASS_DB} dB of the
+    <p class="fine">Gain is the average across ${last.range.lo}–${last.range.hi} MHz.${hasAbove ? ' Gain above 960 MHz is shown for reference and does not affect the verdict.' : ''} Pass is within ±${PASS_DB} dB of the
     rated gain, Check within ±${CHECK_DB} dB, and an output more than ${BALANCE_DB} dB off the others is a Check too.
     Flatness is the spread from lowest to highest across the range; the manuals give ±1 dB typical.</p>
     ${history.length
@@ -265,7 +357,8 @@ function prepareAction(u) {
       button lights green, not blue), and attenuation <b>0 dB</b> on A and B.</li>
       ${u.family === 'mat244' ? `<li>Check the label on the back says <b>${u.top} MHz</b>, to match the model you picked.</li>` : ''}
       <li>Disconnect everything else from the back panel.</li>
-    </ol>`;
+    </ol>
+    <p>The test starts in 8→4 and tells you when to change the routing near the end.</p>`;
 }
 
 function portAction(s) {
@@ -274,7 +367,19 @@ function portAction(s) {
   const prev = s.plan[s.portIdx - 1];
   const genMoves = !prev || prev.gen !== p.gen;
   const rfMoves = !prev || prev.rf !== p.rf;
+  if (p.kind === 'bias') {
+    return `<ol>
+      <li>${p.before}</li>
+      <li>Press the <b>ANTENNA BIAS ${p.button.slice(5)}</b> button <b>on</b> and type the meter reading in the first box. About <b>12 V</b> is right. Its light may blink with only a meter connected; that is normal.</li>
+      <li>Press it back <b>off</b> and type the reading in the second box. About <b>0 V</b> is right.</li>
+    </ol>`;
+  }
   const lines = [];
+  if (p.before) lines.push(p.before);
+  if (p.mode && (!prev || prev.mode !== p.mode)) {
+    const menu = p.mode.replace('→', '->');
+    lines.push(`<b>Change the routing:</b> on the unit, <b>SETUP › RF Matrix › ${menu}</b>. Check every input is still RF on, DC off and attenuation 0 dB.`);
+  }
   if (genMoves) lines.push(`Connect the <b>GEN lead</b> to <b>${p.genLabel}</b>.`);
   if (rfMoves) lines.push(`${genMoves ? 'Connect' : 'Move'} the <b>RF lead</b> to <b>${p.rfLabel}</b>.`);
   if (!genMoves) lines.push(`The GEN lead stays on ${p.genLabel}.`);
@@ -289,8 +394,9 @@ function portIntro(s) {
     .map((p) => `<tr><td>${escHtml(pathName(p))}</td><td><b>${fmtGain(p.average)}</b></td><td>${fmtDev(p.dev)}</td></tr>`)
     .join('');
   return `
-    <p><b>Port ${Math.min(i + 1, n)} of ${n}</b> on the ${escHtml(s.unitModel ?? '')}. The drawing shows which sockets to use: GEN lead in
-    green, RF lead in orange. Each port takes a few seconds.</p>
+    <p><b>Reading ${Math.min(i + 1, n)} of ${n}</b> on the ${escHtml(s.unitModel ?? '')}. ${s.plan?.[i]?.kind === 'bias'
+      ? 'The analyzer can\'t measure DC, so this one is a meter reading. The drawing shows which socket.'
+      : 'The drawing shows which sockets to use: GEN lead in green, RF lead in orange. Each one takes a few seconds.'}</p>
     ${done ? `<table class="data"><thead><tr><th>Last measured</th><th>Gain</th><th>vs rated</th></tr></thead><tbody>${done}</tbody></table>` : ''}`;
 }
 
@@ -301,11 +407,11 @@ export default {
   group: 'Antenna Distribution',
   name: 'Antenna Distribution Insertion Loss',
   summary: 'Gain through every port of an active splitter or combiner, against its rating.',
-  bands: [SHOP],
+  bands: [SWEEP],
   renderResult,
   actions: {
     csv: (state, history) => downloadCsv(history.map(summaryRow), TEST_ID),
-    ports: (state) => state.last && downloadCsv(state.last.ports.map(portRow), `${TEST_ID}-${state.last.unit.model}-ports`),
+    ports: (state) => state.last && downloadCsv([...state.last.ports.map(portRow), ...state.last.buttons.map(buttonRow)], `${TEST_ID}-${state.last.unit.model}-ports`),
   },
 
   steps: [
@@ -315,7 +421,7 @@ export default {
       intro: `
         <p>Normalizing measures the analyzer, its adaptors and both test leads and calls that <b>0 dB</b>.
         Then the barrel comes out and the unit goes between the leads, so the reading is the unit's own gain.</p>
-        <p>Sweep: <b>400 MHz – 1 GHz</b>, tracking generator at <b>${TG_DBM} dBm</b>, low enough not to overload the unit.</p>`,
+        <p>Sweep: <b>150 MHz – 1160 MHz</b>, tracking generator at <b>${TG_DBM} dBm</b>, low enough not to overload the unit.</p>`,
       action: `
         <ol>
           <li>Make sure the analyzer has been <b>on for 30 minutes</b>.</li>
@@ -325,17 +431,17 @@ export default {
         </ol>`,
       connection: 'leads-barrel',
       attention: ['gen', 'rf'],
-      calibration: { standard: 'Two BNC test leads joined by a barrel', span: SPAN, rbwKHz: 100, attDb: 0, refDbm: -20, tgDbm: TG_DBM, refPosPct: 50, bands: [SHOP], tolDb: 0.1 },
+      calibration: { standard: 'Two BNC test leads joined by a barrel', span: SPAN, rbwKHz: 100, attDb: 0, refDbm: -20, tgDbm: TG_DBM, refPosPct: 50, bands: [SWEEP], tolDb: 0.1 },
       button: 'Normalize',
       async run(ctx) {
         const { panel, inst } = ctx;
         // RBW 100 kHz and no input attenuation: a quiet floor even at −30 dBm
-        await setupSweep(ctx, { refDbm: -20, rbwKHz: 100, attDb: 0, span: SPAN, bands: [SHOP], tgDbm: TG_DBM });
+        await setupSweep(ctx, { refDbm: -20, rbwKHz: 100, attDb: 0, span: SPAN, bands: [SWEEP], tgDbm: TG_DBM });
 
         ctx.say('Checking the signal through the leads');
         const raw = await inst.sweep(2);
         panel.setTrace(raw.points, raw);
-        const thru = levelAcrossBands(raw, [SHOP]);
+        const thru = levelAcrossBands(raw, [SWEEP]);
         ctx.log(`Through the leads: ${thru.toFixed(1)} dBm (generator at ${TG_DBM} dBm)`);
         if (thru < TG_DBM - 15) {
           throw new Error(
@@ -351,7 +457,7 @@ export default {
         panel.setTrace(check.points, check);
         if (!check.normalized) throw new Error('The analyzer reports Normalize is off after storing the reference.');
         let spread = 0;
-        for (let f = SHOP.lo; f <= SHOP.hi; f++) spread = Math.max(spread, Math.abs(traceAt(check, f)));
+        for (let f = SWEEP.lo; f <= SWEEP.hi; f++) spread = Math.max(spread, Math.abs(traceAt(check, f)));
         ctx.state.normalizedAt = new Date();
         ctx.state.normFlatness = spread;
         ctx.log(`Normalized: flat within ±${spread.toFixed(2)} dB`, spread > 0.15 ? 'warn' : 'ok');
@@ -387,6 +493,7 @@ export default {
           plan: planFor(u),
           portIdx: 0,
           ports: [],
+          buttons: [],
         });
         ctx.say(`${u.model}: ${ctx.state.plan.length} ports to test`);
       },
@@ -405,14 +512,22 @@ export default {
     {
       id: 'measure',
       title: 'Measure Each Port',
+      fields: (s) =>
+        s.plan?.[s.portIdx]?.kind === 'bias'
+          ? [
+              { id: 'biasOn', label: `${s.plan[s.portIdx].button} on: meter reading (V)`, type: 'number', placeholder: 'about 12' },
+              { id: 'biasOff', label: `${s.plan[s.portIdx].button} off: meter reading (V)`, type: 'number', placeholder: 'about 0' },
+            ]
+          : [],
       intro: portIntro,
       action: portAction,
       connection: (form, s) => {
         const p = s.plan?.[s.portIdx];
-        return p ? `dist:${s.unitId}:${p.gen}:${p.rf}` : `dist:${s.unitId}`;
+        const tag = p?.mode ?? p?.tag;
+        return p ? `dist:${s.unitId}:${p.gen}:${p.rf}${tag ? `:${tag}` : ''}` : `dist:${s.unitId}`;
       },
       attention: [],
-      button: 'Measure',
+      button: (s) => (s.plan?.[s.portIdx]?.kind === 'bias' ? 'Record' : 'Measure'),
       secondary: (s) =>
         s.portIdx > 0
           ? {
@@ -420,35 +535,77 @@ export default {
               title: 'Measure the previous port again',
               action: (st) => {
                 st.portIdx -= 1;
-                st.ports.pop();
+                (st.plan[st.portIdx].button ? st.buttons : st.ports).pop();
               },
             }
           : null,
       next: (s) => (s.portIdx < s.plan.length ? 'measure' : 'result'),
       async run(ctx) {
-        const { panel, inst, state } = ctx;
+        const { panel, inst, state, form } = ctx;
         const u = unitOf(state.unitId);
         const range = rangeOf(u);
         const p = state.plan[state.portIdx];
-        ctx.inst.hint?.({ gainDb: p.rated });
-        panel.setBands([range]);
-        ctx.say(`Sweeping ${pathName(p)}`);
-        const trace = await inst.sweep(4);
-        panel.setTrace(trace.points, trace);
-        if (!trace.normalized) throw new Error('Normalize is off on the analyzer. Go back and normalize the leads again.');
-        const a = analyzePort(trace, range);
-        // nothing through: a lead on the wrong socket or an input switched off; don't record it
-        if (a.average < p.rated - 15) {
-          throw new Error(
-            `Almost no signal came through (${fmtGain(a.average)}). Check the GEN lead is on ${p.genLabel} and the RF lead on ${p.rfLabel}, and that the input is switched on.`
-          );
+
+        if (p.kind === 'bias') {
+          const on = Number(form.biasOn);
+          const off = Number(form.biasOff);
+          if (form.biasOn === '' || form.biasOff === '' || !Number.isFinite(on) || !Number.isFinite(off)) {
+            throw new Error('Type both meter readings first.');
+          }
+          const good = on >= BIAS_ON_V.lo && on <= BIAS_ON_V.hi && Math.abs(off) <= BIAS_OFF_MAX_V;
+          state.buttons.push({
+            button: p.button,
+            reading: `${on.toFixed(1)} V on, ${off.toFixed(1)} V off`,
+            expected: `${BIAS_ON_V.lo}–${BIAS_ON_V.hi} V on, under ${BIAS_OFF_MAX_V} V off`,
+            verdict: good ? VERDICTS[0] : VERDICTS[2],
+          });
+          delete form.biasOn;
+          delete form.biasOff;
+          ctx.log(`${p.button}: ${on.toFixed(1)} V on, ${off.toFixed(1)} V off`, good ? 'ok' : 'warn');
+        } else {
+          const isOff = p.kind === 'input-off';
+          // pretend unit only: an input switched off passes almost nothing
+          ctx.inst.hint?.({ gainDb: isOff ? p.rated - 50 : p.rated });
+          panel.setBands([range]);
+          ctx.say(p.button ? `Checking the ${p.button} button` : `Sweeping ${pathName(p)}`);
+          const trace = await inst.sweep(4);
+          panel.setTrace(trace.points, trace);
+          if (!trace.normalized) throw new Error('Normalize is off on the analyzer. Go back and normalize the leads again.');
+          const a = analyzePort(trace, range, aboveOf(u));
+          if (isOff) {
+            const drop = p.rated - a.average;
+            const good = drop >= INPUT_OFF_DROP_DB;
+            state.buttons.push({
+              button: p.button,
+              reading: `${drop.toFixed(0)} dB drop when off`,
+              expected: `at least ${INPUT_OFF_DROP_DB} dB drop`,
+              verdict: good ? VERDICTS[0] : VERDICTS[2],
+            });
+            ctx.log(`${p.button} off: signal down ${drop.toFixed(0)} dB`, good ? 'ok' : 'warn');
+          } else if (p.kind === 'lock') {
+            const good = Math.abs(a.average - p.rated) <= CHECK_DB;
+            state.buttons.push({
+              button: p.button,
+              reading: good ? 'ignored the press' : `gain fell to ${fmtGain(a.average)}`,
+              expected: 'input stays on while locked',
+              verdict: good ? VERDICTS[0] : VERDICTS[2],
+            });
+            ctx.log(`LOCK: gain ${fmtGain(a.average)} after pressing a button while locked`, good ? 'ok' : 'warn');
+          } else {
+            // nothing through: a lead on the wrong socket or an input switched off; don't record it
+            if (a.average < p.rated - 15) {
+              throw new Error(
+                `Almost no signal came through (${fmtGain(a.average)}). Check the GEN lead is on ${p.genLabel} and the RF lead on ${p.rfLabel}, and that the input is switched on.`
+              );
+            }
+            const port = { ...p, ...a, dev: a.average - p.rated, trace };
+            port.verdict = verdictFor(port.dev);
+            state.ports.push(port);
+            ctx.log(`${pathName(p)}: ${fmtGain(a.average)} (${fmtDev(port.dev)} vs rated), flatness ${a.flatness.toFixed(1)} dB`, port.verdict.tone === 'ok' ? 'ok' : 'warn');
+            ctx.say(`${p.rfLabel}: ${fmtGain(a.average)} — ${port.verdict.label}`);
+          }
         }
-        const port = { ...p, ...a, dev: a.average - p.rated, trace };
-        port.verdict = verdictFor(port.dev);
-        state.ports.push(port);
         state.portIdx += 1;
-        ctx.log(`${pathName(p)}: ${fmtGain(a.average)} (${fmtDev(port.dev)} vs rated), flatness ${a.flatness.toFixed(1)} dB`, port.verdict.tone === 'ok' ? 'ok' : 'warn');
-        ctx.say(`${p.rfLabel}: ${fmtGain(a.average)} — ${port.verdict.label}`);
 
         if (state.portIdx < state.plan.length) return;
         const last = {
@@ -457,14 +614,15 @@ export default {
           range,
           cableId: state.cableId,
           ports: state.ports,
+          buttons: state.buttons,
           normFlatness: state.normFlatness,
           analyzer: ctx.analyzer,
           demo: ctx.demo,
         };
-        last.summary = summarize(u, last.ports);
+        last.summary = summarize(u, last.ports, last.buttons);
         state.last = last;
         ctx.history.push(last);
-        await saveToHistory(ctx, last, summaryRow(last), { ports: last.ports.map(portRow) });
+        await saveToHistory(ctx, last, summaryRow(last), { ports: last.ports.map(portRow), buttons: last.buttons });
         ctx.say(`${u.model}: ${last.summary.verdict.label} — ${last.summary.pass} of ${last.ports.length} ports pass`);
       },
     },
@@ -475,7 +633,8 @@ export default {
       result: true,
       action: (s) => `
         <ol>
-          <li>Take the leads off the unit.</li>
+          <li>Take the leads off the unit${s.last?.unit.family === 'spl' ? ' and check all the bias buttons are off' : ''}.</li>
+          ${s.last?.unit.family !== 'spl' ? '<li>Set the RF Matrix back to the routing the unit normally uses.</li>' : ''}
           <li>${s.last?.summary.verdict.label === 'Pass' ? 'Return it to stock.' : 'Check or Fail? Re-seat the leads on the flagged ports and measure the unit again before taking it out of service.'}</li>
           <li>Next unit: press <b>Test Another Unit</b>. No need to normalize again.</li>
         </ol>`,

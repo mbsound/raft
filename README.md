@@ -91,7 +91,7 @@ the full calibration instead.
 | Cable VSWR, Passive LPDA Antenna VSWR, Attenuator VSWR | Bridge, DUT port open, 400 MHz – 1 GHz | ±0.5 dB |
 | Passive Dipole VSWR, Passive Helical Antenna VSWR | Bridge, DUT port open, 100 MHz – 1.3 GHz | ±0.5 dB |
 | Cable Line-Loss, Fixed Attenuator | Short BNC jumper on the N-to-BNC adaptors, 400 MHz – 1 GHz | ±0.1 dB |
-| Antenna Distribution Insertion Loss (on its own) | Two BNC test leads joined by a barrel, generator at −30 dBm | ±0.1 dB |
+| Antenna Distribution Insertion Loss (on its own) | Two BNC test leads joined by a barrel, 150–1160 MHz, generator at −30 dBm | ±0.1 dB |
 
 **Why Line-Loss and Fixed Attenuator can share.** Both normalize on the
 bench's standard thru hookup: an N-to-BNC adaptor on GEN OUTPUT and on RF
@@ -307,29 +307,43 @@ them, fit the bridge, then check VSWR for all of them.
 Gain through every port of a Wisycom active splitter or combiner (SPL2216,
 SPL2208, MAT244 in its three frequency versions, MAT288), against the rating
 in its manual. All four are active, so the "loss" is a gain, shown as
-`+5.1 dB` and so on.
+`+5.1 dB` and so on. On the SPLs, every front-panel button is tested too.
 
 | Step | You do | The app does |
 |---|---|---|
-| 1. Normalize the Test Leads | N-to-BNC adaptors on GEN OUTPUT and RF INPUT, a BNC test lead on each, the leads joined by a BNC female-female barrel | Sweeps 400 MHz – 1 GHz with the generator at **−30 dBm**, below the SPL's overload light, at RBW 100 kHz and 0 dB attenuation; stores both leads as 0 dB, halfway up the screen |
-| 2. Choose the Unit | Take the barrel off; pick the model; optionally enter its serial | Plans every port once |
+| 1. Normalize the Test Leads | N-to-BNC adaptors on GEN OUTPUT and RF INPUT, a BNC test lead on each, the leads joined by a BNC female-female barrel | Sweeps **150–1160 MHz** with the generator at **−30 dBm**, below the SPL's overload light, at RBW 100 kHz and 0 dB attenuation; stores both leads as 0 dB, halfway up the screen |
+| 2. Choose the Unit | Take the barrel off; pick the model; optionally enter its serial | Plans the readings |
 | 3. Prepare the Unit | Unlock it; antenna bias / booster power **off**; SPL: inputs 1A 1B 2A 2B on; MAT: RF Matrix **8→4**, every input RF on, DC off, attenuation 0 dB | Shows the unit's rear panel |
-| 4. Measure Each Port | Move the leads where the drawing shows (GEN lead green, RF lead orange); **Back One Port** re-measures the last one | Averages 4 sweeps per port, refuses a port with almost no signal (wrong socket or input off) rather than recording it |
-| 5. Result | Return it, or re-seat and re-test the flagged ports | Average gain, lowest and highest paths, a verdict, every port in a table (downloadable as CSV), the furthest-off port plotted |
+| 4. Measure Each Port | Move the leads where the drawing shows (GEN lead green, RF lead orange); change the routing or press a button when told; type meter readings for bias; **Back One Port** re-measures the last one | Averages 4 sweeps per reading, refuses a port with almost no signal (wrong socket or input off) rather than recording it |
+| 5. Result | Return it, or re-seat and re-test what's flagged | Average gain, lowest and highest paths, a verdict, every reading in tables (downloadable as CSV), the furthest-off port plotted |
 
-| Unit | Ports tested | Rated gain |
+| Unit | Readings | Rated gain |
 |---|---|---|
-| SPL2216 | 36: IN 1A to all 16 A outputs and CASCADE A, IN 2A to OUT A1; the same for B | +5 dB to outputs, +1.5 dB to cascade |
-| SPL2208 | 20: the same with 8 outputs a side | +5 dB, +1.5 dB to cascade |
-| MAT244 / _X / _X1 | 11: IN 1 to W, X, Y, Z; IN 2–8 to W | 0 dB in 8→4 |
-| MAT288 | 22: the MAT244 pattern in row a and row b | 0 dB in 8→4 |
+| SPL2216 | 45: IN 1A to all 16 A outputs and CASCADE A, IN 2A to OUT A1, the same for B, then 9 button checks | +5 dB to outputs, +1.5 dB to cascade |
+| SPL2208 | 29: the same with 8 outputs a side | +5 dB, +1.5 dB to cascade |
+| MAT244 / _X / _X1 | 15: IN 1 to W, X, Y, Z and IN 2–8 to W in 8→4; IN 1 and IN 5 to X in 8→1; IN 1 to W and IN 5 to Y in 4→2 | 0 dB in 8→4, +7 dB in 8→1 and 4→2 |
+| MAT288 | 30: the MAT244 pattern in row a and row b | 0 dB in 8→4, +6 dB in 8→1 and 2×4→2 |
 
-- **Why 8→4 for the MATs.** In the manual's routing diagrams, 8→4 sends
-  every input to every output through every amplifier, so one routing reaches
-  every socket. The other routings use the same parts.
+- **Why three routings on the MATs.** 8→4 sends every input to every output, so
+  it reaches every socket. But 8→1 and 4→2 use switch positions 8→4 never does:
+  8→1 goes straight to X past the splitters, and 4→2 skips the combiner. So each
+  gets two readings of its own. They are judged on their own rating and are left
+  out of the output balance check and the headline average.
+- **MAT288 rating.** The specification table says 6 dB for 8→1, and the manual's
+  description says 7 dB. The test uses the table.
+- **SPL buttons:**
+  - **ANTENNA INPUT (4):** with the button off, the signal must drop at least
+    20 dB.
+  - **LOCK:** while locked, pressing an input button must change nothing.
+  - **ANTENNA BIAS (4):** the analyzer measures RF only and its inputs ignore DC,
+    so it can't see bias. The tech reads each input with a multimeter and types
+    it in: 11–13 V with the button on (rated +12 V), under 1 V with it off.
+  - The manuals give no limits for these; they are the shop's.
 - **Limits:**
-  - Judged over **470–960 MHz**, capped at the unit's own top frequency (840 MHz
-    for a plain MAT244).
+  - Judged from the unit's lowest rated frequency up to **960 MHz**, the top of
+    the US STL band, or the unit's own top frequency if lower (840 MHz for a
+    plain MAT244).
+  - Gain above 960 MHz, up to the sweep's 1160 MHz, is shown but doesn't count.
   - **Pass** within ±1.5 dB of the rated gain, **Check** within ±2.5 dB, **Fail**
     beyond that.
   - An output more than 1 dB away from the unit's other outputs is a **Check**
@@ -337,7 +351,7 @@ in its manual. All four are active, so the "loss" is a gain, shown as
   - The manuals give the gain only as "approx." with ±1 dB typical linearity, so
     these limits are the shop's, chosen with that in mind.
 - **History:** with a serial number, each unit's result is saved in
-  `antenna-distribution.*`: one CSV row per unit, with every port in the JSONL.
+  `antenna-distribution.*`: one CSV row per unit, with every reading in the JSONL.
 
 To add a unit or change a rating, edit `UNITS` and `planFor` in
 `public/tests/distribution.js`. Its rear-panel layout is in `distPorts` in
