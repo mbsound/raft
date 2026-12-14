@@ -121,7 +121,7 @@ function renderResult(state, history) {
     <div class="result-hero">
       <div class="result-label">Line-loss ${last.cableId ? `· ${escHtml(last.cableId)}` : ''}</div>
       <div class="result-value">${tapeDb(r.average)}<span> dB</span></div>
-      <div class="result-sub">Average of ${r.points} points, every ${r.stepMHz} MHz across the three bands (${r.average.toFixed(2)} dB)</div>
+      <div class="result-sub">Average of ${r.points} points, every ${r.stepMHz} MHz across the three bands (${(Math.round(r.average * 100) / 100 || 0).toFixed(2)} dB)</div>
     </div>
     ${(last.warnings ?? []).map((w) => `<div class="alert warn">${escHtml(w)}</div>`).join('')}
     ${savedStatus(last)}`;
@@ -173,6 +173,7 @@ export default {
   id: TEST_ID,
   group: 'Cable',
   name: 'Cable Line-Loss',
+  gear: { type: 'Coax Cable' },
   summary: 'Average loss across 470–620, 653–663 and 941–960 MHz.',
   bands: BANDS,
   renderResult,
@@ -266,7 +267,7 @@ export default {
         panel.setTrace(trace.points, trace);
         if (!trace.normalized) throw new Error('Normalize is off on the analyzer. Go back and normalize again.');
 
-        const lengthFt = Number(form.lengthFt) || null;
+        const lengthFt = Number(form.lengthFt) > 0 ? Number(form.lengthFt) : null;
         const result = analyze(trace, { stepMHz: 1, cableType: form.cableType, lengthFt });
         if (result.average < -40) {
           throw new Error(

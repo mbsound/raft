@@ -130,7 +130,7 @@ function renderResult(state, history) {
   const hero = `
     <div class="result-hero">
       <div class="result-label">Average attenuation · ${escHtml(att.label)}</div>
-      <div class="result-value">${r.average.toFixed(2)}<span> dB</span></div>
+      <div class="result-value">${(Math.round(r.average * 100) / 100 || 0).toFixed(2)}<span> dB</span></div>
       <div class="result-sub">rated ${att.nominal} ± ${TOLERANCE_DB} dB · across ${RANGE.lo}–${RANGE.hi} MHz</div>
       <div class="result-extremes">
         <span class="best"><b>Lowest</b> ${fmtAtt(r.lowest.db)} at ${r.lowest.mhz} MHz</span>
@@ -193,8 +193,9 @@ function renderResult(state, history) {
 
 export default {
   id: TEST_ID,
-  group: 'Attenuator',
+  group: 'Accessory',
   name: 'Fixed Attenuator',
+  gear: { type: 'Attenuator', maker: 'Mini-Circuits' },
   summary: `Checks an attenuator holds its rated value across ${RANGE.lo}–${RANGE.hi} MHz.`,
   bands: [RANGE],
   renderResult,

@@ -4,11 +4,17 @@
 async function call(method, path, body) {
   // every POST is JSON: the server refuses anything else, which keeps other web pages out
   const post = method === 'POST';
-  const res = await fetch(path, {
-    method,
-    headers: post ? { 'Content-Type': 'application/json' } : undefined,
-    body: post ? JSON.stringify(body ?? {}) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: post ? { 'Content-Type': 'application/json' } : undefined,
+      body: post ? JSON.stringify(body ?? {}) : undefined,
+    });
+  } catch {
+    // the browser's own wording ("Failed to fetch") tells a tech nothing
+    throw new Error('RAFT has stopped running on this computer. Start it again with start-mac.command or start-windows.bat, then reload this page.');
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `${path} failed (${res.status})`);
   return data;
@@ -20,6 +26,9 @@ export const bridge = {
   discover: (nic) => call('POST', '/api/discover', { nic }),
   connect: (host, localAddress) => call('POST', '/api/connect', { host, localAddress }),
   disconnect: () => call('POST', '/api/disconnect'),
+  splash: () => call('POST', '/api/splash'),
+  settings: () => call('GET', '/api/settings'),
+  saveSettings: (changes) => call('POST', '/api/settings', changes),
   write: (...commands) => call('POST', '/api/write', { commands: commands.flat() }),
   query: (command, timeoutMs) => call('POST', '/api/query', { command, timeoutMs }).then((r) => r.reply),
   sweep: (count = 1) => call('POST', '/api/sweep', { count }),
@@ -34,7 +43,7 @@ export const bridge = {
  * in, so sweeps look like a jumper or a ~50 ft run of 9913F7.
  */
 export function createSimulator(connection) {
-  const st = { start: 0, stop: 1.5e9, tg: false, ntd: false, ref: null, dipoleMHz: 540, attenDb: 10, helical: { lo: 460, hi: 900 }, tgDbm: -20, gainDb: 5 };
+  const st = { start: 0, stop: 1.5e9, tg: false, ntd: false, ref: null, dipoleMHz: 540, attenDb: 10, band: { lo: 460, hi: 900 }, filter: { fo: 491 }, tgDbm: -20, gainDb: 5, matchDb: -17 };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const noise = () => (Math.random() - 0.5) * 0.08;
   const rawAt = (hz) => {
@@ -52,16 +61,24 @@ export function createSimulator(connection) {
     }
     // through a VB1032: about 8 dB in to DUT and 8 dB back out; an open port
     // reflects everything, anything else reflects its return loss below that
-    const open = -36 - 0.003 * (mhz - 400);
+    // a DC block and bias tee after the bridge (active antennas): about 0.6 dB each way more
+    const chain = connection().startsWith('bridge-chain') || connection().startsWith('bridge-ant:active');
+    const open = -36 - 0.003 * (mhz - 400) - (chain ? 1.2 + 0.0006 * mhz : 0);
     const floor = (rl) => Math.max(rl, -33) + noise() * 6; // ~30 dB directivity
-    if (connection() === 'bridge-open') return open + noise();
-    if (connection() === 'bridge-load') return open + floor(-40);
+    if (connection() === 'bridge-open' || connection() === 'bridge-chain-open') return open + noise();
+    if (connection() === 'bridge-load' || connection() === 'bridge-chain-load') return open + floor(-40);
     // an attenuator on a load: the load's own reflection comes back through the
     // attenuator twice, plus a little of the attenuator's own mismatch
     if (connection() === 'bridge-atten') {
       const throughLoad = -26 - 2 * st.attenDb;
       const own = -34 + 0.006 * (mhz - 10) * (st.attenDb >= 30 ? 1.6 : 1);
       return open + floor(10 * Math.log10(10 ** (throughLoad / 10) + 10 ** (own / 10)));
+    }
+    // a 3-cavity channel bandpass filter: matched in its channel, reflecting nearly all outside it
+    if (connection().startsWith('bridge-filter')) {
+      const { lo, hi } = st.band;
+      const inside = mhz >= lo - 0.5 && mhz <= hi + 0.5;
+      return open + floor(inside ? -21 + 2.5 * Math.sin(mhz * 1.7) : -0.6);
     }
     if (connection() === 'bridge-cable') return open + floor(-21 + 3.5 * Math.sin(mhz / 17) - 0.004 * (mhz - 400));
     if (connection() === 'bridge-dipole') {
@@ -73,6 +90,13 @@ export function createSimulator(connection) {
     // distribution unit between them: its gain, a little ripple, and each port a
     // touch different from the next, the way real outputs are
     const leads = st.tgDbm - 0.7 - 0.0003 * mhz;
+    // two N test leads, through an N barrel or a channel filter (3 cavities, about 8 MHz wide at 3 dB)
+    const nLeads = st.tgDbm - 0.4 - 0.0002 * mhz;
+    if (connection() === 'nleads-barrel') return nLeads + noise();
+    if (connection().startsWith('nleads-filter')) {
+      const x = (2 * (mhz - st.filter.fo)) / 8;
+      return nLeads - Math.min(1.0 + 10 * Math.log10(1 + x ** 6), 75) + noise();
+    }
     if (connection() === 'leads-barrel') return leads + noise();
     if (connection().startsWith('dist:')) {
       const [, , gen, rf] = connection().split(':');
@@ -80,17 +104,12 @@ export function createSimulator(connection) {
       const port = [...`${gen}${rf}`].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 997, 7) / 997 - 0.5;
       return leads + st.gainDb + 0.6 * port + 0.25 * Math.sin(mhz / 37) + noise();
     }
-    if (connection().startsWith('bridge-helical')) {
-      // a broadband helical: well matched across its rated range, a little ripple,
+    if (connection().startsWith('bridge-helical') || connection().startsWith('bridge-ant:')) {
+      // a broadband antenna: well matched across its rated range, a little ripple,
       // getting steadily worse outside it
-      const { lo, hi } = st.helical;
+      const { lo, hi } = st.band;
       const out = mhz < lo ? lo - mhz : mhz > hi ? mhz - hi : 0;
-      return open + floor(-17 + 2.5 * Math.sin(mhz / 23) + out * 0.06);
-    }
-    if (connection() === 'bridge-antenna') {
-      // a typical UHF LPDA: good mid-band, rising toward the top of its range
-      const edge = mhz > 900 ? (mhz - 900) * 0.14 : 0;
-      return open + floor(-15 + 3 * Math.sin(mhz / 31) + edge);
+      return open + floor(st.matchDb + 2.5 * Math.sin(mhz / 23) + out * 0.06);
     }
     return -62 + Math.random() * 6;
   };
@@ -137,9 +156,14 @@ export function createSimulator(connection) {
     },
     /** What the test says the antenna is, so the pretend one behaves like it. */
     hint(h) {
+      // a pretend antenna is a good one: comfortably inside whatever limit its model is held to
+      // (−17 dB return loss does for most; a 1.2 limit needs a better match than that)
+      const target = h?.limitVswr ? 1 + (h.limitVswr - 1) * 0.6 : null;
+      st.matchDb = target ? Math.min(-17, 20 * Math.log10((target - 1) / (target + 1))) : -17;
       if (h?.dipoleMHz) st.dipoleMHz = h.dipoleMHz;
       if (h?.attenDb !== undefined) st.attenDb = h.attenDb;
-      if (h?.helical) st.helical = h.helical;
+      if (h?.band) st.band = h.band;
+      if (h?.filter) st.filter = h.filter;
       if (h?.gainDb !== undefined) st.gainDb = h.gainDb;
     },
     async release() {

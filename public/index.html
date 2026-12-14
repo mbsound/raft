@@ -31,6 +31,16 @@
       <label class="demo-toggle" title="Run tests against a simulated analyzer">
         <input type="checkbox" id="demo"> Demo
       </label>
+      <div class="settings-wrap">
+        <button class="btn" id="settings" type="button" aria-haspopup="true" aria-expanded="false">Settings</button>
+        <div class="dropdown settings-panel" id="settings-panel" hidden>
+          <label class="set-field">
+            <span>Location</span>
+            <select id="set-location"></select>
+          </label>
+          <p class="set-note" id="set-location-note"></p>
+        </div>
+      </div>
       <div class="status-chip" id="conn-status">Not connected</div>
     </div>
   </header>
@@ -38,6 +48,11 @@
   <main class="layout">
     <nav class="pane tests-pane" aria-label="Tests">
       <div class="pane-title">Tests</div>
+      <div class="tests-views" role="tablist" aria-label="Show">
+        <button role="tab" data-view="tests">Tests</button>
+        <button role="tab" data-view="equipment">Equipment</button>
+        <button role="tab" data-view="suites">Suites</button>
+      </div>
       <div class="test-search">
         <input id="test-search" type="search" placeholder="Search tests or a model number" aria-label="Search tests or a model number" autocomplete="off" spellcheck="false">
       </div>

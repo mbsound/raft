@@ -2,6 +2,8 @@
 // User's Guide. Tests drive it to show which keys a person would press, what
 // the screen would show, and what is plugged into the connectors.
 
+import { drawAntenna } from './antenna-art.js';
+
 const NS = 'http://www.w3.org/2000/svg';
 
 const SOFT_Y = [180, 227, 274, 321, 368, 415, 462];
@@ -346,51 +348,14 @@ export function createPanel(host) {
   terminator(cableLoad, 556, 830);
   text(cableLoad, 760, 846, 'Cable under test → 50 Ω load', { 'font-size': 14, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
 
-  // a directional antenna stands in free space on a mic stand, fed from the DUT port by a
-  // short 50 Ω cable that runs along the floor and up the stand
+  // antennas stand in free space on a mic stand, fed from the DUT port by a short
+  // 50 Ω cable that runs along the floor and up the stand
   const STAND_X = 560;
-  const STAND_TOP = 930;
   const FLOOR = 1068;
-  const micStand = (g) => {
-    const x = STAND_X;
-    [[-72, 0], [72, 0], [-30, 4]].forEach(([dx, dy]) =>
-      el('line', { x1: x, y1: FLOOR - 34, x2: x + dx, y2: FLOOR + dy, stroke: '#6b7078', 'stroke-width': 6, 'stroke-linecap': 'round' }, g)
-    );
-    el('rect', { x: x - 5, y: STAND_TOP, width: 10, height: FLOOR - 34 - STAND_TOP, rx: 3, fill: '#7d838b', stroke: '#3b3f45', 'stroke-width': 1.5 }, g);
-    el('rect', { x: x - 9, y: FLOOR - 100, width: 18, height: 14, rx: 3, fill: '#4a4e55', stroke: '#9aa0a8', 'stroke-width': 1 }, g); // height clutch
-    el('rect', { x: x - 8, y: FLOOR - 40, width: 16, height: 10, rx: 2, fill: '#4a4e55', stroke: '#9aa0a8', 'stroke-width': 1 }, g);
-  };
   const feed = (g, d) => {
     el('path', { d, fill: 'none', stroke: '#0e0e0e', 'stroke-width': 9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
     el('path', { d, fill: 'none', stroke: '#5a5a5a', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
   };
-
-  // a generic passive directional antenna: a flat paddle about 273 × 274 mm,
-  // feed line along its axis to a BNC at the wide end, 5/8" mount below.
-  // Drawn at 26 units per inch, then scaled onto the stand by its mount.
-  const antenna = el('g', { visibility: 'hidden' }, cables);
-  micStand(antenna);
-  const paddle = el('g', { transform: `translate(${STAND_X} ${STAND_TOP}) scale(0.6923) translate(-531.5 -860)` }, antenna);
-  el('rect', { x: 511.6, y: 815, width: 39.9, height: 45, rx: 4, fill: '#9aa0a8', stroke: '#3b3f45', 'stroke-width': 2 }, paddle);
-  el('ellipse', { cx: 531.5, cy: 815, rx: 19.9, ry: 5, fill: '#b9bec5', stroke: '#3b3f45', 'stroke-width': 1.5 }, paddle);
-  el('path', {
-    d: 'M330.0 677.6 L330.5 673.8 L332.2 670.4 L334.7 667.6 L337.9 665.6 L532.9 582.3 L536.0 581.4 L539.2 581.3 L542.3 582.0 L545.2 583.4 L547.6 585.5 L549.5 588.2 L600.5 684.5 L602.9 689.4 L604.9 694.4 L606.6 699.6 L607.9 704.8 L608.8 710.2 L609.4 715.6 L609.6 721.0 L609.4 726.4 L608.8 731.8 L607.9 737.2 L606.6 742.4 L604.9 747.6 L602.9 752.6 L600.5 757.5 L549.5 853.8 L547.6 856.5 L545.2 858.6 L542.3 860.0 L539.2 860.7 L536.0 860.6 L532.9 859.7 L337.9 776.4 L334.7 774.4 L332.2 771.6 L330.5 768.2 L330.0 764.4 Z',
-    fill: '#26282c',
-    stroke: '#7d838b',
-    'stroke-width': 2,
-    'stroke-linejoin': 'round',
-  }, paddle);
-  el('rect', { x: 338.6, y: 719.7, width: 203.1, height: 2.6, rx: 1.3, fill: '#6b6f76' }, paddle);
-  [[531, 683], [538, 683], [545, 683], [575, 683], [531, 759], [575, 759]].forEach(([cx, cy]) =>
-    el('circle', { cx, cy, r: 2, fill: '#55585e' }, paddle)
-  );
-  el('rect', { x: 553.4, y: 712, width: 15.3, height: 17.9, rx: 2, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 1.5 }, paddle);
-  el('circle', { cx: 562.4, cy: 721, r: 12.1, fill: 'none', stroke: '#c4c8ce', 'stroke-width': 3 }, paddle);
-  el('rect', { x: 568.7, y: 716, width: 12.1, height: 10, rx: 1.5, fill: '#aeb3ba', stroke: '#444', 'stroke-width': 1.2 }, paddle);
-  el('rect', { x: 574, y: 713, width: 24, height: 16, rx: 3, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 1.5 }, paddle);
-  feed(antenna, `M1079 902 L1079 975 C1079 1056 1000 1062 920 1062 L660 1062 C632 1062 625 1046 625 1020 L625 852 C625 840 622 834 611 834`);
-  text(antenna, 300, 836, 'Passive antenna', { 'font-size': 15, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
-  text(antenna, 300, 856, 'on a mic stand, 1 m clear', { 'font-size': 12, fill: 'currentColor', class: 'cable-label' });
 
   // a half-wave dipole held upright at arm's length, gripped on the cable just
   // below its BNC so the hand stays off the rod
@@ -504,6 +469,145 @@ export function createPanel(host) {
   text(helical, 200, 1000, 'Passive helical', { 'font-size': 15, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
   text(helical, 200, 1020, 'on a mic stand, 2 m open in front', { 'font-size': 12, fill: 'currentColor', class: 'cable-label' });
 
+  // --- LPDAs and omnis, model by model (antenna-art.js) ----------------------------
+  // 'bridge-ant:<passive|active>:<style>:<name>': the antenna on a mic stand, fed from the
+  // DUT port, or for an active one from a bias tee behind a DC block. 'bridge-chain-open'
+  // and 'bridge-chain-load' are that hookup being calibrated. Redrawn on each change.
+  const antLayer = el('g', { visibility: 'hidden' }, cables);
+  const ANT_BOX = { x0: 110, x1: 800, y0: 706, y1: 1056 };
+  const TEE = { x: 936, y: 1012, w: 76, h: 48 }; // bias tee box; antenna port on the left, receiver port on the right
+  const teeAnt = { x: TEE.x - 12, y: TEE.y + 24 };
+
+  function drawChain(g, state) {
+    // N-to-BNC adaptor on DUT, BLK-222+ DC block on that, a short lead to the bias tee's receiver port
+    el('rect', { x: 1068, y: 900, width: 22, height: 20, rx: 3, fill: '#b9bec5', stroke: '#444', 'stroke-width': 1.5 }, g);
+    el('rect', { x: 1068, y: 920, width: 22, height: 58, rx: 5, fill: '#d4d7dc', stroke: '#444', 'stroke-width': 1.5 }, g);
+    el('rect', { x: 1068, y: 936, width: 22, height: 14, fill: '#2f6db5' }, g);
+    text(g, 1150, 942, 'DC block', { 'font-size': 13, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+    text(g, 1150, 958, 'BLK-222+', { 'font-size': 11, fill: 'currentColor', class: 'cable-label' });
+    feed(g, `M1079 978 C1079 1022 1056 ${teeAnt.y} ${TEE.x + TEE.w + 12} ${teeAnt.y}`);
+    el('rect', { x: TEE.x, y: TEE.y, width: TEE.w, height: TEE.h, rx: 6, fill: '#3a3d42', stroke: '#9aa0a8', 'stroke-width': 1.5 }, g);
+    text(g, TEE.x + TEE.w / 2, TEE.y + 18, 'BIAS TEE', { 'font-size': 11, 'font-weight': 800, fill: '#e8ebef' });
+    text(g, TEE.x + 16, TEE.y + 40, 'RF+DC', { 'font-size': 8, fill: '#c9cdd2' });
+    text(g, TEE.x + TEE.w - 10, TEE.y + 40, 'RF', { 'font-size': 8, fill: '#c9cdd2' });
+    for (const x of [TEE.x - 12, TEE.x + TEE.w]) el('rect', { x, y: teeAnt.y - 7, width: 12, height: 14, rx: 2, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 1.2 }, g);
+    text(g, TEE.x + TEE.w / 2, TEE.y - 8, 'Bias tee', { 'font-size': 13, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+    // 12 V supply: plugged in only while an antenna is on
+    const on = state === 'antenna';
+    el('rect', { x: 1150, y: 1030, width: 60, height: 34, rx: 5, fill: '#26282c', stroke: '#9aa0a8', 'stroke-width': 1.5 }, g);
+    text(g, 1180, 1052, '12 V', { 'font-size': 12, 'font-weight': 800, fill: on ? '#3fe08c' : '#8a9099' });
+    feed(g, on ? `M${TEE.x + TEE.w / 2} ${TEE.y + TEE.h} L${TEE.x + TEE.w / 2} 1064 L1150 1064` : 'M1104 1064 L1150 1064');
+    if (!on) text(g, 1100, 1084, 'unplugged', { 'font-size': 11, fill: 'currentColor', class: 'cable-label' });
+    if (on) el('circle', { cx: TEE.x + TEE.w - 10, cy: TEE.y + 10, r: 3.5, fill: '#3fe08c' }, g);
+    if (state === 'open') {
+      el('circle', { cx: teeAnt.x, cy: teeAnt.y, r: 16, fill: 'none', stroke: '#3fa7ff', 'stroke-width': 3, filter: 'url(#glow)' }, g);
+      text(g, teeAnt.x - 70, teeAnt.y + 4, 'left open', { 'font-size': 12, fill: 'currentColor', class: 'cable-label' });
+    }
+    if (state === 'load') {
+      terminator(g, teeAnt.x, teeAnt.y);
+      text(g, teeAnt.x - 78, teeAnt.y + 4, '50 Ω load', { 'font-size': 12, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+    }
+  }
+
+  function drawAnt(kind) {
+    antLayer.replaceChildren();
+    if (kind === 'bridge-chain-open' || kind === 'bridge-chain-load') {
+      drawChain(antLayer, kind === 'bridge-chain-open' ? 'open' : 'load');
+      return;
+    }
+    const [, hookup, style, name = ''] = kind.split(':');
+    const active = hookup === 'active';
+    if (active) drawChain(antLayer, 'antenna');
+    // draw the antenna in millimetres, then fit it into the space left of the bridge
+    const art = el('g', {}, antLayer);
+    const inner = el('g', {}, art);
+    const { mount, plug, frame } = drawAntenna(inner, style, { el, text });
+    const bb = frame ?? inner.getBBox();
+    // keep some stand showing under a tall antenna
+    const s = Math.min(0.72, (ANT_BOX.y1 - ANT_BOX.y0) / bb.height, (ANT_BOX.x1 - ANT_BOX.x0) / bb.width, (FLOOR - 110 - ANT_BOX.y0) / (mount.y - bb.y));
+    const standTop = ANT_BOX.y0 + (mount.y - bb.y) * s;
+    let standX = 455 - s * (bb.x + bb.width / 2 - mount.x);
+    standX = Math.min(Math.max(standX, ANT_BOX.x0 + s * (mount.x - bb.x)), ANT_BOX.x1 - s * (bb.x + bb.width - mount.x));
+    art.setAttribute('transform', `translate(${standX} ${standTop}) scale(${s}) translate(${-mount.x} ${-mount.y})`);
+    const stg = el('g', {}, antLayer);
+    if (standTop < FLOOR - 40) stand(stg, standX, standTop);
+    antLayer.insertBefore(stg, art);
+    // the cable: along the floor, up beside the stand, into the antenna's socket
+    const px = standX + s * (plug.x - mount.x);
+    const py = standTop + s * (plug.y - mount.y);
+    const rise = plug.dir === 'left' ? px - 26 : plug.dir === 'right' ? px + 26 : px + 18;
+    const up = Math.min(py + 30, 1030);
+    const start = active ? `M${teeAnt.x} ${teeAnt.y} C${teeAnt.x - 24} ${teeAnt.y} ${teeAnt.x - 30} 1062 ${teeAnt.x - 56} 1062` : 'M1079 902 L1079 975 C1079 1056 1000 1062 920 1062';
+    const into = plug.dir === 'left' ? `C${rise} ${py + 8} ${rise + 10} ${py} ${px} ${py}`
+      : plug.dir === 'right' ? `C${rise} ${py + 8} ${rise - 10} ${py} ${px} ${py}`
+        : `C${rise} ${py + 14} ${px} ${py + 20} ${px} ${py}`;
+    feed(antLayer, `${start} L${rise + 40} 1062 C${rise + 12} 1062 ${rise} 1052 ${rise} 1030 L${rise} ${up} ${into}`);
+    text(antLayer, 30, 1044, decodeURIComponent(name), { 'font-size': 15, 'font-weight': 700, fill: 'currentColor', class: 'cable-label', 'text-anchor': 'start' });
+    text(antLayer, 30, 1064, active ? 'powered through the bias tee, 1 m clear' : 'on a mic stand, 1 m clear', { 'font-size': 12, fill: 'currentColor', class: 'cable-label', 'text-anchor': 'start' });
+  }
+
+  // --- UHF channel bandpass filter (Microwave Filter Co. 3278(3)D) -----------------
+  // From the data-sheet photo: a light grey box on a flanged baseplate, one domed cap
+  // per cavity (three), its label on the side, an N socket at each end.
+  // 'nleads-barrel' | 'nleads-filter' | 'bridge-filter'. Redrawn on each change.
+  const filterLayer = el('g', { visibility: 'hidden' }, cables);
+  /** The filter laid along x, centred on 0,0; returns where its sockets are. */
+  function filterBox(g, ch = 17) {
+    el('rect', { x: -132, y: 30, width: 264, height: 10, rx: 2, fill: '#bdbab2', stroke: '#55585e', 'stroke-width': 1.5 }, g); // baseplate
+    [-118, 118].forEach((cx) => el('circle', { cx, cy: 35, r: 3, fill: '#55585e' }, g));
+    [-70, 0, 70].forEach((cx) => el('rect', { x: cx - 30, y: -46, width: 60, height: 26, rx: 12, fill: '#cfccc3', stroke: '#55585e', 'stroke-width': 1.5 }, g)); // cavity caps
+    el('rect', { x: -104, y: -26, width: 208, height: 56, rx: 4, fill: '#dad8d1', stroke: '#55585e', 'stroke-width': 1.5 }, g); // body
+    el('rect', { x: -48, y: -16, width: 96, height: 34, rx: 2, fill: '#f4f4f1', stroke: '#9aa0a8', 'stroke-width': 1 }, g); // label
+    text(g, 0, -3, `3278(3)D-${ch}`, { 'font-size': 11, 'font-weight': 800, fill: '#1b1f24' });
+    text(g, 0, 11, 'BANDPASS FILTER', { 'font-size': 8, 'font-weight': 700, fill: '#1b1f24' });
+    for (const sx of [-1, 1]) {
+      el('rect', { x: sx < 0 ? -122 : 104, y: -8, width: 18, height: 22, rx: 2, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 1.5 }, g); // N socket
+    }
+    return { left: { x: -122, y: 3 }, right: { x: 122, y: 3 } };
+  }
+  const nPlug = (g, x) => {
+    // an N male lead straight onto the analyzer's port: coupling nut, then the cable
+    el('rect', { x: x - 19, y: 584, width: 38, height: 24, rx: 3, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 2 }, g);
+    for (let i = x - 13; i <= x + 13; i += 6.5) el('line', { x1: i, x2: i, y1: 587, y2: 605, stroke: '#8a9099', 'stroke-width': 1 }, g);
+    el('rect', { x: x - 10, y: 608, width: 20, height: 30, rx: 3, fill: '#2a2c30', stroke: '#555', 'stroke-width': 1.5 }, g); // strain relief
+  };
+  function drawFilter(kind) {
+    filterLayer.replaceChildren();
+    // 'nleads-filter:17' and 'bridge-filter:17' carry the channel on the label
+    const ch = Number(kind.split(':')[1]) || 17;
+    if (kind.startsWith('bridge-filter')) {
+      // N male–male adaptor on DUT, the filter hanging from it, the 50 Ω load on its far end
+      el('rect', { x: 1068, y: 900, width: 22, height: 22, rx: 3, fill: '#b9bec5', stroke: '#444', 'stroke-width': 1.5 }, filterLayer);
+      const k = 0.55;
+      const g = el('g', { transform: `translate(1081 ${922 + 122 * k}) rotate(90) scale(${k})` }, filterLayer);
+      filterBox(g, ch);
+      const bottom = 922 + 244 * k;
+      el('rect', { x: 1066, y: bottom, width: 26, height: 22, rx: 4, fill: '#d9b44a', stroke: '#6b5310', 'stroke-width': 2 }, filterLayer);
+      text(filterLayer, 1170, 960, 'Filter', { 'font-size': 14, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+      text(filterLayer, 1170, bottom + 16, '50 Ω load', { 'font-size': 14, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+      return;
+    }
+    nPlug(filterLayer, 918);
+    nPlug(filterLayer, 1240);
+    if (kind === 'nleads-barrel') {
+      feed(filterLayer, 'M918 638 L918 700 C918 790 990 822 1056 822');
+      feed(filterLayer, 'M1240 638 L1240 700 C1240 790 1168 822 1102 822');
+      el('rect', { x: 1052, y: 810, width: 54, height: 24, rx: 4, fill: '#c4c8ce', stroke: '#444', 'stroke-width': 1.5 }, filterLayer);
+      text(filterLayer, 1079, 864, 'N leads joined by an N barrel', { 'font-size': 14, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+      return;
+    }
+    // 'nleads-filter': the filter on the bench between the two leads
+    const cx = 1079;
+    const cy = 880;
+    const g = el('g', { transform: `translate(${cx} ${cy})` }, filterLayer);
+    const { left, right } = filterBox(g, ch);
+    feed(filterLayer, `M918 638 L918 720 C918 ${cy} ${cx + left.x - 40} ${cy + left.y} ${cx + left.x} ${cy + left.y}`);
+    feed(filterLayer, `M1240 638 L1240 720 C1240 ${cy} ${cx + right.x + 40} ${cy + right.y} ${cx + right.x} ${cy + right.y}`);
+    text(filterLayer, 870, 760, 'GEN lead', { 'font-size': 13, 'font-weight': 700, fill: '#3fe08c' });
+    text(filterLayer, 1290, 760, 'RF lead', { 'font-size': 13, 'font-weight': 700, fill: '#ff8a00' });
+    text(filterLayer, cx, cy + 66, 'Filter between the leads, either way round', { 'font-size': 14, 'font-weight': 700, fill: 'currentColor', class: 'cable-label' });
+  }
+
   // --- antenna distribution (Wisycom SPL2216/SPL2208/MAT244/MAT288) -------------
   // Two BNC test leads from the analyzer's N-to-BNC adaptors: joined by a barrel to
   // normalize, then on the unit's rear panel. The rear panels follow the quick-guide
@@ -521,8 +625,50 @@ export function createPanel(host) {
     return cols;
   };
   /** Every socket on a unit's rear panel: id → { x, y, text }. */
+  // Shure and Sennheiser rear panels, connector order from each user guide; x in rack units
+  const famOf = (unit) => ['ua844', 'ua845', 'axt', 'ewd', 'asa3000'].find((f) => unit.startsWith(f)) ?? null;
+  const OTHER_PORTS = {
+    // ANT B, CASCADE B, RF OUTPUT B 4–1, (logo), RF OUTPUT A 4–1, CASCADE A, ANT A, all one row
+    ua844: () => ({
+      'in-B': [330, 's', 'ANT B'], 'casc-B': [395, 's', 'CASC B'],
+      ...Object.fromEntries([4, 3, 2, 1].map((n, i) => [`out-B${n}`, [462 + i * 58, 's', `B${n}`]])),
+      ...Object.fromEntries([4, 3, 2, 1].map((n, i) => [`out-A${n}`, [772 + i * 58, 's', `A${n}`]])),
+      'casc-A': [1015, 's', 'CASC A'], 'in-A': [1080, 's', 'ANT A'],
+    }),
+    // the same order, RF outputs on the lower row with the receiver DC jacks above them
+    ua845: () => ({
+      'in-B': [330, 's', 'ANT B IN'], 'casc-B': [400, 's', 'CASC B'],
+      ...Object.fromEntries([4, 3, 2, 1].map((n, i) => [`out-B${n}`, [470 + i * 56, 'b', `B${n}`]])),
+      ...Object.fromEntries([4, 3, 2, 1].map((n, i) => [`out-A${n}`, [770 + i * 56, 'b', `A${n}`]])),
+      'casc-A': [1015, 's', 'CASC A'], 'in-A': [1085, 's', 'ANT A IN'],
+    }),
+    // RF outputs 4B–1B and 4A–1A in two boxes, then antenna in over cascade out, B left of A
+    axt: () => ({
+      ...Object.fromEntries([4, 3, 2, 1].map((n, i) => [`out-B${n}`, [470 + i * 58, 's', `${n}B`]])),
+      ...Object.fromEntries([4, 3, 2, 1].map((n, i) => [`out-A${n}`, [770 + i * 58, 's', `${n}A`]])),
+      'in-B': [1100, 't', 'IN B'], 'in-A': [1185, 't', 'IN A'], 'casc-B': [1100, 'b', 'CASC B'], 'casc-A': [1185, 'b', 'CASC A'],
+    }),
+    // A1–A4 over A5–A8, input module A, input module B, B1–B4 over B5–B8
+    asa3000: () => ({
+      ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`out-A${n}`, [410 + ((n - 1) % 4) * 55, n <= 4 ? 't' : 'b', `A${n}`]])),
+      'in-A': [690, 's', 'ANT. A'], 'in-B': [850, 's', 'ANT. B'],
+      ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`out-B${n}`, [935 + ((n - 1) % 4) * 55, n <= 4 ? 't' : 'b', `B${n}`]])),
+    }),
+    // a desktop box: six sockets over five (Sennheiser's drawing doesn't label them; this order is assumed)
+    ewd: () => ({
+      'in-A': [520, 't', 'in A'], 'out-A1': [590, 't', 'A1'], 'out-A2': [660, 't', 'A2'], 'out-A3': [730, 't', 'A3'], 'out-A4': [800, 't', 'A4'], 'out-A': [870, 't', 'out A'],
+      'in-B': [555, 'b', 'in B'], 'out-B1': [625, 'b', 'B1'], 'out-B2': [695, 'b', 'B2'], 'out-B3': [765, 'b', 'B3'], 'out-B4': [835, 'b', 'B4'],
+    }),
+  };
+
   function distPorts(unit) {
     const ports = {};
+    const fam = famOf(unit);
+    if (fam) {
+      const rowY = { s: ROW.single, t: ROW.top, b: ROW.bottom };
+      for (const [id, [x, r, label]] of Object.entries(OTHER_PORTS[fam]())) ports[id] = { x, y: rowY[r], text: label };
+      return ports;
+    }
     if (unit.startsWith('spl')) {
       for (const [side, y] of [['A', ROW.top], ['B', ROW.bottom]]) {
         for (const c of splCols(unit === 'spl2216' ? 16 : 8)) {
@@ -544,6 +690,51 @@ export function createPanel(host) {
   }
   const portName = (id) =>
     id.startsWith('in-') ? `IN ${id.slice(3)}` : id.startsWith('casc-') ? `CASCADE ${id.slice(5)}` : `OUT ${id.slice(4)}`;
+
+  /** The Shure and Sennheiser panels: everything but the sockets, which drawRack adds. */
+  function drawOtherPanel(g, fam) {
+    const { y0, h } = RACK;
+    const ink = { 'font-size': 10, 'font-weight': 800, fill: '#e8ebef' };
+    const box = (x, y, w, hh, fill = '#0b0c0e') => el('rect', { x, y, width: w, height: hh, rx: 4, fill, stroke: '#8a9099' }, g);
+    const jack = (x, y, r = 9) => el('circle', { cx: x, cy: y, r, fill: '#2b2e33', stroke: '#8a9099', 'stroke-width': 1.5 }, g);
+    if (fam === 'ua844') {
+      jack(150, ROW.single, 11); text(g, 150, y0 + h - 12, 'POWER IN', ink);
+      [[215, ROW.top], [250, ROW.top], [215, ROW.bottom], [250, ROW.bottom]].forEach(([x, y]) => jack(x, y));
+      text(g, 232, y0 + 14, 'POWER OUT', ink);
+      text(g, 617, y0 + 14, 'RF OUTPUT B', ink); text(g, 927, y0 + 14, 'RF OUTPUT A', ink);
+      text(g, 712, ROW.single + 5, 'SHURE', { 'font-size': 15, 'font-weight': 900, 'font-style': 'italic', fill: '#e8ebef' });
+    }
+    if (fam === 'ua845') {
+      box(110, y0 + 30, 50, 56); text(g, 135, y0 + h - 12, 'AC IN', ink);
+      box(180, y0 + 30, 50, 56); text(g, 205, y0 + h - 12, 'AC OUT', ink);
+      [498, 554, 798, 854].forEach((x) => jack(x, ROW.top));
+      text(g, 526, y0 + 14, 'RF OUTPUT B', { ...ink, 'font-size': 9 }); text(g, 826, y0 + 14, 'RF OUTPUT A', { ...ink, 'font-size': 9 });
+    }
+    if (fam === 'axt') {
+      el('rect', { x: 100, y: y0 + 40, width: 22, height: 36, rx: 3, fill: '#2b2e33', stroke: '#8a9099' }, g); // AC switch
+      box(140, y0 + 30, 54, 56); box(210, y0 + 30, 54, 56); text(g, 202, y0 + h - 12, 'AC IN · OUT', ink);
+      box(290, y0 + 18, 38, 30); box(290, y0 + 62, 38, 30); text(g, 345, y0 + 64, 'NET', ink);
+      for (const x0 of [440, 740]) el('rect', { x: x0, y: y0 + 22, width: 238, height: 72, rx: 6, fill: 'none', stroke: '#8a9099', 'stroke-width': 1.5 }, g);
+      text(g, 559, y0 + 16, 'RF OUTPUTS', ink); text(g, 859, y0 + 16, 'RF OUTPUTS', ink);
+      el('circle', { cx: 1142, cy: ROW.top, r: 5, fill: '#3fe08c' }, g); // antenna input status
+      text(g, 1060, ROW.top + 4, 'antenna in', { ...ink, 'font-size': 9, 'text-anchor': 'end' });
+      text(g, 1060, ROW.bottom + 4, 'cascade out', { ...ink, 'font-size': 9, 'text-anchor': 'end' });
+    }
+    if (fam === 'asa3000') {
+      box(105, y0 + 30, 60, 56); text(g, 135, y0 + h - 12, '100–240V AC', { ...ink, 'font-size': 8 });
+      box(190, y0 + 26, 140, 64, '#2b2e33'); text(g, 260, y0 + 52, 'ASA 3000', ink); text(g, 260, y0 + 68, 'SPLITTER 2x 1:8', { ...ink, 'font-size': 8 });
+      for (const x of [640, 800]) {
+        el('rect', { x, y: y0 + 8, width: 100, height: h - 16, rx: 4, fill: 'none', stroke: '#8a9099', 'stroke-width': 1.5 }, g);
+        text(g, x + 50, y0 + 20, 'DC FEED 12V', { ...ink, 'font-size': 8, 'font-weight': 700 });
+      }
+      el('rect', { x: 812, y: ROW.single - 10, width: 18, height: 20, rx: 2, fill: '#2b2e33', stroke: '#8a9099' }, g); // DC feed switch
+      el('circle', { cx: 770, cy: ROW.single, r: 4, fill: '#8a9099' }, g); // module screw
+    }
+    if (fam === 'ewd') {
+      jack(940, ROW.bottom, 7); text(g, 940, y0 + h - 3, 'DC IN', { ...ink, 'font-size': 8 });
+      text(g, 720, ROW.single + 4, 'socket order assumed', { ...ink, 'font-size': 8, 'font-weight': 600, fill: '#8a9099' });
+    }
+  }
   const lead = (g, x0, x, y) => feed(g, `M${x0} 646 L${x0} 700 C${x0} 840 ${x} 830 ${x} ${y}`);
   const bncSocket = (g, x, y) => {
     el('circle', { cx: x, cy: y, r: 17, fill: '#c4c8ce', stroke: '#2b2e33', 'stroke-width': 2 }, g);
@@ -553,11 +744,28 @@ export function createPanel(host) {
 
   function drawRack(g, unit) {
     const { x0, x1, y0, h } = RACK;
-    el('rect', { x: x0, y: y0, width: x1 - x0, height: h, rx: 4, fill: '#1f2226', stroke: '#5a5e66', 'stroke-width': 2 }, g);
-    for (const x of [x0 + 24, x1 - 24]) {
-      for (const y of [y0 + 26, y0 + h - 26]) el('rect', { x: x - 11, y: y - 6, width: 22, height: 12, rx: 6, fill: '#0f1113', stroke: '#5a5e66' }, g);
+    const fam = famOf(unit);
+    if (fam === 'ewd') {
+      // the EW-D ASA is a desktop box, 212 mm wide
+      el('rect', { x: 460, y: y0, width: 520, height: h, rx: 8, fill: '#1f2226', stroke: '#5a5e66', 'stroke-width': 2 }, g);
+    } else {
+      el('rect', { x: x0, y: y0, width: x1 - x0, height: h, rx: 4, fill: '#1f2226', stroke: '#5a5e66', 'stroke-width': 2 }, g);
+      for (const x of [x0 + 24, x1 - 24]) {
+        for (const y of [y0 + 26, y0 + h - 26]) el('rect', { x: x - 11, y: y - 6, width: 22, height: 12, rx: 6, fill: '#0f1113', stroke: '#5a5e66' }, g);
+      }
     }
     const ports = distPorts(unit);
+    if (fam) {
+      drawOtherPanel(g, fam);
+      for (const p of Object.values(ports)) {
+        bncSocket(g, p.x, p.y);
+        // a top-row label goes above its socket, a lower-row one below, so two rows don't collide
+        const ly = p.y === ROW.top ? y0 + 13 : p.y === ROW.bottom ? y0 + h - 3 : y0 + h - 12;
+        text(g, p.x, ly, p.text, { 'font-size': 9.5, 'font-weight': 700, fill: '#e8ebef' });
+      }
+      text(g, fam === 'ewd' ? 940 : x1 - 95, fam === 'ewd' ? ROW.single + 4 : y0 + h - 8, ({ ua844: 'UA844+', ua845: 'UA845UWB', axt: unit.toUpperCase(), ewd: 'EW-D ASA', asa3000: 'ASA 3000' })[fam], { 'font-size': 11, 'font-weight': 700, fill: '#8a9099' });
+      return ports;
+    }
     const xs = Object.values(ports).map((p) => p.x);
     const lo = Math.min(...xs) - 30;
     const hi = Math.max(...xs) + 30;
@@ -639,14 +847,10 @@ export function createPanel(host) {
       return;
     }
     // 'dist:<unit>' or 'dist:<unit>:<gen port>:<rf port>'
-    const [, unit, gen, rf, mode] = kind.split(':');
+    const [, unit, gen, rf, mode, genName, rfName] = kind.split(':');
     const ports = drawRack(distLayer, unit);
     text(distLayer, 710, RACK.y0 + RACK.h + 26, 'Rear panel', { 'font-size': 12, fill: 'currentColor', class: 'cable-label' });
-    if (gen && rf === 'meter' && ports[gen]) {
-      // a bias reading: the leads are off, a multimeter goes on this socket
-      el('circle', { cx: ports[gen].x, cy: ports[gen].y, r: 24, fill: 'none', stroke: '#3fa7ff', 'stroke-width': 4, filter: 'url(#glow)' }, distLayer);
-      text(distLayer, 710, 885, `Multimeter on ${portName(gen)}`, { 'font-size': 18, 'font-weight': 800, fill: 'currentColor', class: 'cable-label' });
-    } else if (gen && rf && ports[gen] && ports[rf]) {
+    if (gen && rf && ports[gen] && ports[rf]) {
       for (const [id, x0, colour, name] of [[gen, 918, '#3fe08c', 'GEN'], [rf, 1240, '#ff8a00', 'RF']]) {
         const p = ports[id];
         lead(distLayer, x0, p.x, p.y);
@@ -654,7 +858,7 @@ export function createPanel(host) {
         el('circle', { cx: p.x, cy: p.y, r: 24, fill: 'none', stroke: colour, 'stroke-width': 4, filter: 'url(#glow)' }, distLayer);
         text(distLayer, x0 + (name === 'GEN' ? -52 : 52), 712, `${name} lead`, { 'font-size': 13, 'font-weight': 700, fill: colour });
       }
-      text(distLayer, 710, 885, `${portName(gen)}  →  ${portName(rf)}${mode ? `  (${mode})` : ''}`, { 'font-size': 18, 'font-weight': 800, fill: 'currentColor', class: 'cable-label' });
+      text(distLayer, 710, 885, `${genName || portName(gen)}  →  ${rfName || portName(rf)}${mode ? `  (${mode})` : ''}`, { 'font-size': 18, 'font-weight': 800, fill: 'currentColor', class: 'cable-label' });
     }
     plug(distLayer, 918);
     plug(distLayer, 1240);
@@ -727,13 +931,16 @@ export function createPanel(host) {
     },
 
     setMenu(title, items = []) {
-      currentMenu = { title, items };
+      // a copy of its own: values entered on this menu are kept here (see setMenuValue),
+      // and must not write through into the shared menu definitions
+      currentMenu = { title, items: items.map((i) => ({ ...i })) };
       menuTitleText.querySelector('tspan').textContent = title;
       menuItems.forEach((m, i) => {
         const item = items[i] ?? {};
         m.label.textContent = item.label ?? '';
         m.value.textContent = item.value ?? '';
         m.box.setAttribute('fill', item.active ? '#1d4f91' : '#16202c');
+        m.box.setAttribute('stroke', '#33475e'); // a new menu starts with nothing picked
       });
     },
 
@@ -744,8 +951,17 @@ export function createPanel(host) {
 
     setMenuValue(n, value, active) {
       const m = menuItems[n - 1];
-      if (value !== undefined) m.value.textContent = value;
-      if (active !== undefined) m.box.setAttribute('fill', active ? '#1d4f91' : '#16202c');
+      // remembered as well as drawn: entering the next number leaves this menu and comes back
+      // to it, and it has to come back showing what was set, not its defaults
+      const item = (currentMenu.items[n - 1] ??= {});
+      if (value !== undefined) {
+        m.value.textContent = value;
+        item.value = value;
+      }
+      if (active !== undefined) {
+        m.box.setAttribute('fill', active ? '#1d4f91' : '#16202c');
+        item.active = active;
+      }
     },
 
     setEntry(label, value) {
@@ -805,12 +1021,20 @@ export function createPanel(host) {
       t2.textContent = `${db >= 0 ? ' ' : ''}${db.toFixed(2)} ${unit}`;
     },
 
-    /** 'none' | 'jumper' | 'jumper-atten' | 'dut' | 'bridge-open' | 'bridge-load' | 'bridge-cable' | 'bridge-antenna' | 'bridge-dipole' | 'bridge-helical[:tube|stl|ts|dome|radome]' | 'bridge-atten' | 'leads-barrel' | 'dist:<unit>[:<gen port>:<rf port>]' */
+    /** 'none' | 'jumper' | 'jumper-atten' | 'dut' | 'bridge-open' | 'bridge-load' | 'bridge-cable' | 'bridge-dipole' | 'bridge-helical[:tube|stl|ts|dome|radome]' | 'bridge-ant:<passive|active>:<style>:<name>' | 'bridge-chain-open' | 'bridge-chain-load' | 'bridge-atten' | 'leads-barrel' | 'dist:<unit>[:<gen port>:<rf port>[:<mode>:<gen name>:<rf name>]]' */
     setConnection(kind) {
       const show = (node, on) => node.setAttribute('visibility', on ? 'visible' : 'hidden');
       // the bridge and what hangs off it need room below the analyzer
       const isDist = kind === 'leads-barrel' || kind.startsWith('dist:');
-      svg.setAttribute('viewBox', isDist || kind === 'bridge-antenna' || kind === 'bridge-dipole' || kind.startsWith('bridge-helical') ? '0 0 1420 1090' : kind.startsWith('bridge') ? '0 0 1420 1015' : '0 0 1420 860');
+      const isAnt = kind.startsWith('bridge-ant:') || kind.startsWith('bridge-chain');
+      const isFilter = kind === 'nleads-barrel' || kind.startsWith('nleads-filter') || kind.startsWith('bridge-filter');
+      svg.setAttribute('viewBox', isDist || isAnt || kind === 'bridge-dipole' || kind.startsWith('bridge-filter') || kind.startsWith('bridge-helical') ? '0 0 1420 1090' : kind.startsWith('bridge') || isFilter ? '0 0 1420 1015' : '0 0 1420 860');
+      show(filterLayer, isFilter);
+      if (isFilter) drawFilter(kind);
+      else filterLayer.replaceChildren();
+      show(antLayer, isAnt);
+      if (isAnt) drawAnt(kind);
+      else antLayer.replaceChildren();
       show(distLayer, isDist);
       if (isDist) drawDist(kind);
       show(jumper, kind === 'jumper');
@@ -820,7 +1044,6 @@ export function createPanel(host) {
       show(load, kind === 'bridge-load');
       show(attLoad, kind === 'bridge-atten');
       show(cableLoad, kind === 'bridge-cable');
-      show(antenna, kind === 'bridge-antenna');
       show(dipole, kind === 'bridge-dipole');
       show(helical, kind.startsWith('bridge-helical'));
       // 'bridge-helical:dome' and so on pick the model's drawing

@@ -76,6 +76,7 @@ export const escHtml = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 export const fmtDb = (db) => {
+  if (!Number.isFinite(db)) return '—';
   const r = Number(db.toFixed(2)) || 0; // || 0 turns -0 into 0, so -0.004 reads +0.00, not +-0.00
   return `${r >= 0 ? '+' : ''}${r.toFixed(2)} dB`;
 };
@@ -91,7 +92,10 @@ export function bandFrequencies(band, stepMHz) {
 /** Trace value at `mhz`, linearly interpolated between sweep points. */
 export function traceAt(trace, mhz) {
   const { points, startHz, stopHz } = trace;
-  const pos = ((mhz * 1e6 - startHz) / (stopHz - startHz)) * (points.length - 1);
+  let pos = ((mhz * 1e6 - startHz) / (stopHz - startHz)) * (points.length - 1);
+  // an analyzer that reports its span a few Hz inside what was asked still covers its own edges
+  if (pos < 0 && pos > -1e-3) pos = 0;
+  if (pos > points.length - 1 && pos < points.length - 1 + 1e-3) pos = points.length - 1;
   if (pos < 0 || pos > points.length - 1) throw new Error(`${mhz} MHz is outside the sweep`);
   const i = Math.floor(pos);
   const f = pos - i;
@@ -110,6 +114,7 @@ export async function setupSweep(ctx, { refDbm = -10, bands = BANDS, rbwKHz, att
   const { panel, inst } = ctx;
   const startMHz = Math.round(span.startHz / 1e6);
   const stopMHz = Math.round(span.stopHz / 1e6);
+  panel.setMarker(null); // a marker left by the last measurement belongs to the old sweep
   ctx.say(`Set the frequency range to ${fmtMHzText(startMHz)} – ${fmtMHzText(stopMHz)}`);
   await ctx.press('freq', 'FREQ');
   panel.setMenu('Frequency', MENUS.freq);
@@ -205,7 +210,7 @@ export async function checkCalibration(ctx, cal) {
   panel.setView({ startHz: cal.span.startHz, stopHz: cal.span.stopHz, refDbm: cal.refDbm, normalized: true, refPosPct: cal.refPosPct });
   panel.setBands(cal.bands);
   panel.setTg(true, cal.tgDbm ?? -20);
-  if (String(await inst.query(':CALC:NTD?')).trim() !== '1') {
+  if (!/^(1|ON)$/i.test(String(await inst.query(':CALC:NTD?')).trim())) {
     throw new Error('The analyzer is no longer calibrated (Normalize is off). Press Calibrate Again.');
   }
   const trace = await inst.sweep(4);
@@ -360,7 +365,8 @@ export const analyzerColumns = (a) => ({
  * that serial's earlier records onto it. Never throws: a failed save is
  * reported on the result, the measurement itself still stands.
  */
-export async function saveToHistory(ctx, last, summary, detail) {
+/** Save to the open test's history, or to another test's with `records` (a suite's parts). */
+export async function saveToHistory(ctx, last, summary, detail, records = ctx.records) {
   last.saved = false;
   if (!last.cableId) {
     last.notSavedReason = 'No serial number entered, so this result was not saved to the long-term history.';
@@ -371,7 +377,7 @@ export async function saveToHistory(ctx, last, summary, detail) {
     return;
   }
   try {
-    await ctx.records.save(summary, detail);
+    await records.save(summary, detail);
   } catch (err) {
     last.notSavedReason = `Could not save to the history: ${err.message}`;
     ctx.log(last.notSavedReason, 'error');
@@ -379,7 +385,7 @@ export async function saveToHistory(ctx, last, summary, detail) {
   }
   last.saved = true;
   try {
-    last.serialHistory = await ctx.records.list(last.cableId);
+    last.serialHistory = await records.list(last.cableId);
     const n = last.serialHistory.length;
     ctx.log(`Saved to history (${n} measurement${n === 1 ? '' : 's'} of ${last.cableId} on file)`, 'ok');
   } catch (err) {

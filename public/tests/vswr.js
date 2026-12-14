@@ -1,5 +1,5 @@
-// VSWR through a Rigol VB1032 bridge, for cables (into a 50 Ω load) and for
-// passive LPDA antennas.
+// VSWR through a Rigol VB1032 bridge: cables (into a 50 Ω load), antennas,
+// attenuators. The LPDA and omni antenna tests are built in antennas.js.
 //
 // This analyzer's VSWR measurement option is not licensed (`:SYST:OPT?` lists
 // VSWR-DSA800 as an inactive trial), so the instrument's Meas › VSWR screen
@@ -21,13 +21,24 @@ import {
 } from './common.js';
 import { ATTENUATORS, ATTENUATOR_RANGE } from './attenuator.js';
 
-/** VSWR from return loss in dB (negative = power reflected less than all of it). */
+// Past this a VSWR figure means nothing more than "reflects nearly everything", and the number
+// runs away (0.01 dB from total reflection is over 1700). Left uncapped, one such point in a
+// range drags an average that should read 1.5 up past 20.
+export const VSWR_MAX = 20;
+
+/** VSWR from return loss in dB (negative = power reflected less than all of it), at most VSWR_MAX. */
 export function vswrFromRl(rlDb) {
-  const gamma = Math.min(0.999, 10 ** (Math.min(0, rlDb) / 20));
+  const gamma = Math.min((VSWR_MAX - 1) / (VSWR_MAX + 1), 10 ** (Math.min(0, rlDb) / 20));
   return (1 + gamma) / (1 - gamma);
 }
 
-export const fmtVswr = (v) => (!Number.isFinite(Number(v)) ? '—' : v >= 20 ? '>20' : Number(v).toFixed(2));
+// A reflection this far down is better than the bridge can tell apart from nothing at all (its
+// own leakage sits around 30 dB down). It is what a sweep of plain noise looks like: the bridge
+// has come off the analyzer since calibrating. Read as a result, that is a perfect 1.01.
+const NOTHING_BACK_DB = -40;
+const NOTHING_BACK = 'Nothing is coming back from the bridge at all, which no real part does. Check the bridge is still connected to GEN OUTPUT and RF INPUT, then try again. If it has been moved, calibrate again.';
+
+export const fmtVswr = (v) => (!Number.isFinite(Number(v)) ? '—' : v >= VSWR_MAX - 1e-9 ? `>${VSWR_MAX}` : Number(v).toFixed(2));
 
 export function analyzeVswr(trace, bands, stepMHz = 1) {
   const perBand = bands.map((band) => {
@@ -60,6 +71,7 @@ export function analyzeVswr(trace, bands, stepMHz = 1) {
 const LOAD_OK_VSWR = 1.3;
 
 const verdictFor = (limits, vswr) => limits.find((l) => vswr <= l.max) ?? limits[limits.length - 1];
+const TONE_RANK = { ok: 0, warn: 1, bad: 2 };
 
 /**
  * Where an antenna is actually tuned: its best match inside `fMin`–`fMax`,
@@ -84,8 +96,11 @@ export function tuning(trace, fMin, fMax, limit) {
 /**
  * Build a VSWR test. `kind` is 'cable' or 'antenna'; the differences are the
  * hookup, the fields, the pass limits and (antennas only) an off-air check.
+ * `cfg.calibrate` swaps the open-port standard for another (an active antenna's
+ * DC block and bias tee); a band with its own `limits` is judged on them, and
+ * the verdict is the worst band's.
  */
-function createVswrTest(cfg) {
+export function createVswrTest(cfg) {
   const { id, kind, limits, bands: testBands = BANDS } = cfg;
   const noun = cfg.noun ?? (kind === 'cable' ? 'cable' : 'antenna');
   // the sweep and the open-port calibration are fixed per test; what is judged
@@ -114,8 +129,8 @@ function createVswrTest(cfg) {
       // otherwise one column per fixed band
       ...(cfg.setupFor && !cfg.bands
         ? {
-            rated_lo_mhz: m.bands[0].lo,
-            rated_hi_mhz: m.bands[0].hi,
+            rated_lo_mhz: Math.min(...m.bands.map((b) => b.lo)),
+            rated_hi_mhz: Math.max(...m.bands.map((b) => b.hi)),
             limit_vswr: +m.limits[0].max.toFixed(3),
             best_mhz: r.best.mhz,
             best_vswr: +r.best.vswr.toFixed(3),
@@ -149,7 +164,7 @@ function createVswrTest(cfg) {
         <div class="result-label">${byAverage ? 'Average' : 'Worst'} VSWR${[last.antennaLabel, last.cableId].filter(Boolean).map((x) => ` · ${escHtml(x)}`).join('')}</div>
         <div class="result-value">${fmtVswr(judged(r))}<span> : 1</span></div>
         <div class="result-sub">${byAverage
-          ? `across ${r.bands[0].lo}–${r.bands[0].hi} MHz, ${r.points} points`
+          ? `across ${Math.min(...r.bands.map((b) => b.lo))}–${Math.max(...r.bands.map((b) => b.hi))} MHz, ${r.points} points`
           : `at ${r.worst.mhz} MHz (return loss ${r.worst.rl.toFixed(1)} dB) · average ${fmtVswr(r.averageVswr)} over ${r.points} points`}</div>
         ${byAverage
           ? `<div class="result-extremes">
@@ -214,7 +229,7 @@ function createVswrTest(cfg) {
         <thead><tr><th>Band</th><th>Worst VSWR</th><th>Average</th><th>Worst RL</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      ${last.loadCheck !== undefined ? `<p class="fine">Setup check with the 50 Ω load on the bridge: VSWR ${fmtVswr(last.loadCheck)}.</p>` : ''}
+      ${last.loadCheck !== undefined ? `<p class="fine">Setup check with the 50 Ω load: VSWR ${fmtVswr(last.loadCheck)}.</p>` : ''}
       ${cfg.footnote ? `<p class="fine">${cfg.footnote}</p>` : ''}
       ${history.length
         ? `<details class="history" ${history.length > 1 ? 'open' : ''}><summary>${titleCase(`${noun}s tested this session`)} (${history.length})</summary>
@@ -225,6 +240,7 @@ function createVswrTest(cfg) {
     return { hero, details };
   }
 
+  const cal = cfg.calibrate ?? {};
   const fields = cfg.measureFields ? [...cfg.measureFields] : [{ id: 'cableId', label: 'Serial number', placeholder: 'needed to save to history' }];
   if (kind === 'cable') {
     fields.push(
@@ -242,6 +258,8 @@ function createVswrTest(cfg) {
     group: cfg.group,
     name: cfg.name,
     summary: cfg.summary,
+    // what the Equipment view files this test's gear under: { type, maker? }
+    gear: cfg.gear,
     bands: testBands,
     renderResult,
     actions: { csv: (state, history) => downloadCsv(history.map(summaryRow), id) },
@@ -250,22 +268,22 @@ function createVswrTest(cfg) {
       {
         id: 'calibrate',
         title: 'Calibrate the bridge',
-        intro: `
+        intro: cal.intro ?? `
           <p>With nothing on the bridge's DUT port, all of the signal reflects back. The analyzer
           stores that sweep as <b>0 dB</b> — this is the guide's <b>Cal Open</b>. Anything you connect
           afterwards reflects less, and how much less is its <b>return loss</b>, which the app turns into VSWR.</p>
           <p>Sweep: <b>${cfg.sweepText ?? '400 MHz – 1 GHz'}</b>, tracking generator at <b>-20 dBm</b>.</p>`,
-        action: `
+        action: cal.action ?? `
           <ol>
             <li>Make sure the analyzer has been <b>on for 30 minutes</b>.</li>
             <li>Fit the <b>VB1032 VSWR bridge</b> with the two N-N adaptors:
               bridge <b>IN</b> to <b>GEN OUTPUT</b>, bridge <b>OUT</b> to <b>RF INPUT</b>.</li>
             <li>Leave the bridge's <b>DUT</b> port <b>open</b> — nothing connected.</li>
           </ol>`,
-        connection: 'bridge-open',
+        connection: cal.connection ?? 'bridge-open',
         attention: ['gen', 'rf'],
-        // every bridge test calibrates the same way; only the sweep can differ
-        calibration: { standard: 'VB1032 bridge, DUT port open', span, rbwKHz: 100, attDb: 0, refDbm: -20, refPosPct: 100, bands: calBands, tolDb: 0.5 },
+        // every bridge test calibrates the same way; only the sweep and what is open can differ
+        calibration: { standard: cal.standard ?? 'VB1032 bridge, DUT port open', span, rbwKHz: 100, attDb: 0, refDbm: -20, refPosPct: 100, bands: calBands, tolDb: 0.5 },
         button: 'Calibrate',
         async run(ctx) {
           const { panel, inst } = ctx;
@@ -280,7 +298,7 @@ function createVswrTest(cfg) {
           ctx.log(`Open-port reflection: ${open.toFixed(1)} dBm (generator at -20 dBm)`);
           if (open < -60) {
             throw new Error(
-              `Almost nothing is coming back (${open.toFixed(1)} dBm). Check the bridge is fitted with IN on GEN OUTPUT and OUT on RF INPUT.`
+              `Almost nothing is coming back (${open.toFixed(1)} dBm). Check the bridge is fitted with IN on GEN OUTPUT and OUT on RF INPUT${cal.hookupCheck ?? ''}.`
             );
           }
           if (open > -24) {
@@ -288,7 +306,7 @@ function createVswrTest(cfg) {
           }
 
           await storeReference(ctx, { refPosPct: 100 });
-          ctx.log('Stor Ref with the DUT port open is the same as Cal Open.');
+          ctx.log(cal.storedNote ?? 'Stor Ref with the DUT port open is the same as Cal Open.');
           const check = await inst.sweep(4);
           panel.setTrace(check.points, check);
           if (!check.normalized) throw new Error('The analyzer reports Normalize is off after storing the reference.');
@@ -302,24 +320,29 @@ function createVswrTest(cfg) {
       {
         id: 'load-check',
         title: 'Check with the 50 Ω load',
-        intro: `
+        intro: cfg.loadIntro ?? `
           <p>A good 50 Ω load on the DUT port should reflect almost nothing. This proves the bridge,
           adaptors and load are all right before you judge any ${noun} with them. Expect a reading under
-          <b>${LOAD_OK_VSWR}</b>; most loads read a little worse toward 960 MHz than at 470 MHz, which is normal.</p>`,
+          <b>${LOAD_OK_VSWR}</b>; most loads read a little worse toward the top of the range than at the bottom, which is normal.</p>`,
         action: cfg.loadAction ?? `
           <ol>
             <li>Screw the <b>50 Ω load</b> directly onto the bridge's <b>DUT</b> port.</li>
           </ol>`,
-        connection: 'bridge-load',
+        connection: cfg.loadConnection ?? 'bridge-load',
         attention: ['dut'],
         button: 'Check load',
         secondary: { label: 'Skip', title: 'Go straight to measuring', action: 'skip' },
         async run(ctx) {
           const { panel, inst } = ctx;
           ctx.say('Sweeping the 50 Ω load');
+          // as when measuring: with the generator or Normalize off, noise reads as a perfect load
+          await inst.write(':OUTP ON');
+          panel.setTg(true, -20);
           const trace = await inst.sweep(4);
           panel.setTrace(trace.points, trace);
+          if (!trace.normalized) throw new Error('Normalize is off on the analyzer. Go back and calibrate again.');
           const r = analyzeVswr(trace, calBands, 1);
+          if (r.averageRl < NOTHING_BACK_DB) throw new Error(NOTHING_BACK);
           ctx.state.loadCheck = r.worst.vswr;
           ctx.log(`Load check: worst VSWR ${fmtVswr(r.worst.vswr)} (return loss ${r.worst.rl.toFixed(1)} dB at ${r.worst.mhz} MHz)`, r.worst.vswr <= LOAD_OK_VSWR ? 'ok' : 'warn');
           if (r.worst.rl > -10) {
@@ -347,7 +370,8 @@ function createVswrTest(cfg) {
           ${cfg.measureIntro}`,
         action: cfg.measureAction,
         fields,
-        connection: cfg.connection ?? (kind === 'cable' ? 'bridge-cable' : 'bridge-antenna'),
+        fieldNote: cfg.fieldNote,
+        connection: cfg.connection ?? 'bridge-cable',
         attention: ['dut'],
         button: 'Measure',
         async run(ctx) {
@@ -365,6 +389,7 @@ function createVswrTest(cfg) {
           panel.setTrace(trace.points, trace);
           if (!trace.normalized) throw new Error('Normalize is off on the analyzer. Go back and calibrate again.');
           const result = analyzeVswr(trace, bands, 1);
+          if (result.averageRl < NOTHING_BACK_DB) throw new Error(NOTHING_BACK);
 
           const warnings = [];
           if (result.averageRl > -1.5) {
@@ -397,7 +422,11 @@ function createVswrTest(cfg) {
             }
             await ctx.press('soft1', 'TG On');
             panel.setMenuValue(1, 'On', true);
-            for (const b of result.bands) {
+            // widest first, skipping a range that sits inside one already checked (ADB2: 430–960 in 430–1160)
+            const checked = [];
+            for (const b of [...result.bands].sort((x, y) => y.hi - y.lo - (x.hi - x.lo))) {
+              if (checked.some((c) => c.lo <= b.lo && c.hi >= b.hi)) continue;
+              checked.push(b);
               const hit = b.samples.filter((s) => traceAt(ambient, s.mhz) > s.rl - 10);
               if (hit.length) offAir.push({ lo: hit[0].mhz, hi: hit[hit.length - 1].mhz, count: hit.length });
             }
@@ -424,8 +453,9 @@ function createVswrTest(cfg) {
             ctx.log(`Tuned to ${tuned.best.mhz} MHz (best ${fmtVswr(tuned.best.vswr)})`);
             if (tuned.best.mhz < b.lo || tuned.best.mhz > b.hi) {
               warnings.push(
-                `This antenna matches best at ${tuned.best.mhz} MHz, outside its labelled ${b.lo}–${b.hi} MHz. ` +
-                  'Check the model you picked matches the label, and hold it well clear of everything.'
+                `For information: this antenna matches best at ${tuned.best.mhz} MHz, outside its labelled ${b.lo}–${b.hi} MHz. ` +
+                  'A dipole matches well over a wide stretch, so a good one can peak a little outside a narrow range: the verdict is what counts. ' +
+                  'If it is a long way outside, check the model you picked matches the label, and hold the antenna well clear of everything.'
               );
             }
           } else if (cfg.chartFor) {
@@ -441,7 +471,7 @@ function createVswrTest(cfg) {
           const last = {
             at: new Date(),
             cableId: (form.cableId || '').trim(),
-            lengthFt: Number(form.lengthFt) || null,
+            lengthFt: Number(form.lengthFt) > 0 ? Number(form.lengthFt) : null,
             cableType: form.cableType,
             model: cfg.measureFields ? su.label ?? '' : (form.model || '').trim(),
             bands,
@@ -451,7 +481,10 @@ function createVswrTest(cfg) {
             antennaLabel: su.label,
             tuning: tuned,
             chart,
-            verdict: verdictFor(su.limits, judged(result)),
+            // each band against its own limits where it has them; the worst band decides
+            verdict: result.bands
+              .map((b) => verdictFor(b.limits ?? su.limits, byAverage ? b.averageVswr : b.worst.vswr))
+              .reduce((a, v) => (TONE_RANK[v.tone] > TONE_RANK[a.tone] ? v : a)),
             offAir,
             trace,
             result,
@@ -484,6 +517,7 @@ export const cableVswr = createVswrTest({
   kind: 'cable',
   group: 'Cable',
   name: 'Cable VSWR',
+  gear: { type: 'Coax Cable' },
   summary: 'Worst-case VSWR into a 50 Ω load, through the VB1032 bridge.',
   // shop documentation: Belden 9913F7 ideally reads 1.43; over 3 goes to repair
   limits: [
@@ -507,42 +541,6 @@ export const cableVswr = createVswrTest({
       <li>Over 3:1? Tag the cable for repair.</li>
     </ol>`,
   footnote: 'Worst-case VSWR is the figure that matters: one bad frequency is enough to cause trouble.',
-});
-
-export const antennaVswr = createVswrTest({
-  id: 'antenna-lpda-vswr',
-  kind: 'antenna',
-  group: 'Antenna',
-  name: 'Passive LPDA Antenna VSWR',
-  summary: 'Match of a passive UHF antenna across 470–620 MHz, through the VB1032.',
-  // UHF antennas only for now; other ranges will get tests of their own
-  bands: [{ id: 'uhf', name: 'UHF 470–620', lo: 470, hi: 620 }],
-  limits: [
-    { max: 2.0, label: 'Pass', tone: 'ok', note: 'Averages within the usual 2:1 specification for a UHF LPDA across 470–620 MHz.' },
-    { max: 3.0, label: 'Marginal', tone: 'warn', note: 'Average is over 2:1 across the band. Measure again on the stand, then check the connector and elements for damage.' },
-    { max: Infinity, label: 'Fail', tone: 'bad', note: 'Average is over 3:1 — a damaged element, connector or feed is likely.' },
-  ],
-  measureIntro: `
-    <p>The antenna is judged across <b>UHF 470–620 MHz</b> only. The analyzer will average 8 sweeps, then turn the tracking generator off for a moment to check that
-    off-air signals (TV transmitters, mics already on air) are not upsetting the reading.</p>
-    <p><b>Passive antennas only.</b> The bridge does not allow DC and is rated to +27 dBm. Never connect an
-    active (powered) antenna, a bias-T, or a powered splitter.</p>`,
-  measureAction: `
-    <ol>
-      <li>Remove the 50 Ω load from the bridge.</li>
-      <li>Mount the antenna on a <b>mic stand</b> by its 5/8″ thread, at head height, pointing at open
-      space with <b>at least 1 m clear</b> of the analyzer, walls, metal racks and people.
-      <b>Don't leave it on the desk</b> — the bench and the analyzer become part of the antenna and the reading is meaningless.</li>
-      <li>Connect it to the bridge's <b>DUT</b> port with a <b>short, known-good 50 Ω cable</b> (about 1 m).</li>
-      <li>Step back — don't hold the antenna or the cable near it while it sweeps.</li>
-    </ol>`,
-  resultAction: `
-    <ol>
-      <li>Disconnect the antenna.</li>
-      <li>Marginal or Fail? Inspect the elements, the boom and the connector before it goes back out.</li>
-    </ol>`,
-  judgeBy: 'average',
-  footnote: 'Judged on the average VSWR across UHF 470–620 MHz (every MHz counted equally); the worst point is shown for reference. Readings outside that range are shown on the plot but do not affect the verdict.',
 });
 
 // --- half-wave dipoles -------------------------------------------------------
@@ -574,6 +572,7 @@ export const dipoleVswr = createVswrTest({
   kind: 'antenna',
   group: 'Antenna',
   name: 'Passive Dipole VSWR',
+  gear: { type: 'Half-Wave Dipole' },
   summary: 'Half-wave dipole judged across its own labelled range, through the VB1032.',
   connection: 'bridge-dipole',
   // one calibration covers every dipole on the list (174–1260 MHz), so the tech
@@ -649,6 +648,7 @@ export const helicalVswr = createVswrTest({
   kind: 'antenna',
   group: 'Antenna',
   name: 'Passive Helical Antenna VSWR',
+  gear: { type: 'Passive Helical' },
   summary: 'UHF or STL helical judged across its own rated range, through the VB1032.',
   // the drawing follows the model picked, so the tech sees the antenna in their hands
   connection: (form) => `bridge-helical:${helicalFor(form).style}`,
@@ -682,7 +682,7 @@ export const helicalVswr = createVswrTest({
     const pad = Math.max(40, (b.hi - b.lo) * 0.15);
     return { fMin: Math.max(100, b.lo - pad), fMax: Math.min(1300, b.hi + pad) };
   },
-  simHint: (su) => ({ helical: { lo: su.bands[0].lo, hi: su.bands[0].hi } }),
+  simHint: (su) => ({ band: { lo: su.bands[0].lo, hi: su.bands[0].hi } }),
   measureIntro: `
     <p>Pick the model that matches the label on the antenna. The drawing on the analyzer changes to show the
     model you pick, so you can check it looks like the antenna in front of you. It is judged across its own range only.
@@ -723,8 +723,9 @@ export const attenuatorVswr = createVswrTest({
   id: 'attenuator-vswr',
   kind: 'attenuator',
   noun: 'attenuator',
-  group: 'Attenuator',
+  group: 'Accessory',
   name: 'Attenuator VSWR',
+  gear: { type: 'Attenuator', maker: 'Mini-Circuits' },
   summary: `Checks an attenuator is a good 50 Ω match across ${ATTENUATOR_RANGE.lo}–${ATTENUATOR_RANGE.hi} MHz, through the VB1032.`,
   connection: 'bridge-atten',
   // judged only where the shop uses attenuators, the same range as the Fixed Attenuator test
